@@ -101,3 +101,25 @@ describe("ListingPackPanel staleness", () => {
     expect(screen.queryByTestId("listing-pack-gumtree")).not.toBeInTheDocument()
   })
 })
+
+describe("ListingPackPanel clipboard fallback", () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  it("says when copying fails and keeps the text selectable", async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiFetch).mockResolvedValue({
+      data: buildListingPack({ title: "Chair", description: "Oak.", priceCents: 50000 }),
+    })
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"))
+
+    render(<ListingPackPanel title="Chair" description="Oak." price="500" />)
+    await user.click(screen.getByTestId("build-listing-pack-btn"))
+    await screen.findByTestId("listing-pack-gumtree")
+
+    await user.click(screen.getAllByRole("button", { name: "Copy Description" })[0])
+    expect(await screen.findByText("Description: copy failed, retry")).toBeInTheDocument()
+    expect(screen.getByTestId("listing-pack-text-gumtree")).toHaveTextContent("Oak.")
+  })
+})

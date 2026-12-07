@@ -17,24 +17,29 @@ interface ListingPackPanelProps {
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false)
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle")
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      setState("copied")
+      setTimeout(() => setState("idle"), 1500)
     } catch (error: unknown) {
       logger.error("Failed to copy listing pack field", {
         error: error instanceof Error ? error.message : String(error),
       })
+      setState("failed")
     }
   }
 
   return (
     <Button type="button" size="sm" variant="outline" onClick={copy} aria-label={`Copy ${label}`}>
-      {copied ? <CheckCircle className="mr-1 h-3 w-3" /> : <Copy className="mr-1 h-3 w-3" />}
-      {copied ? "Copied" : label}
+      {state === "copied" ? (
+        <CheckCircle className="mr-1 h-3 w-3" />
+      ) : (
+        <Copy className="mr-1 h-3 w-3" />
+      )}
+      {state === "copied" ? "Copied" : state === "failed" ? `${label}: copy failed, retry` : label}
     </Button>
   )
 }
@@ -74,6 +79,16 @@ function PlatformPackCard({ pack }: { pack: PlatformListingPack }) {
         <CopyButton text={pack.description} label="Description" />
         <CopyButton text={pack.pasteText} label="Whole pack" />
       </div>
+      {/* Manual fallback when the clipboard is blocked: the text stays selectable. */}
+      <details className="text-xs text-white/60">
+        <summary className="cursor-pointer">Show the whole pack to select by hand</summary>
+        <pre
+          className="mt-2 max-h-64 overflow-auto rounded bg-black/30 p-2 whitespace-pre-wrap text-white/80 select-all"
+          data-testid={`listing-pack-text-${pack.platform}`}
+        >
+          {pack.pasteText}
+        </pre>
+      </details>
     </div>
   )
 }
@@ -85,7 +100,7 @@ export function ListingPackPanel({
   condition,
   photos,
 }: ListingPackPanelProps) {
-  const [pack, setPack] = useState<ListingPack | null>(null)
+  const [built, setBuilt] = useState<{ key: string; pack: ListingPack } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -99,7 +114,7 @@ export function ListingPackPanel({
   const requestKey = useRef(inputsKey)
   useEffect(() => {
     requestKey.current = inputsKey
-    setPack(null)
+    setBuilt(null)
     setError(null)
     setLoading(false)
   }, [inputsKey])
@@ -122,7 +137,7 @@ export function ListingPackPanel({
         label: "ListingPack",
       })
       if (requestKey.current !== builtFor) return
-      setPack(result?.data ?? null)
+      setBuilt(result?.data ? { key: builtFor, pack: result.data } : null)
     } catch (err: unknown) {
       if (requestKey.current !== builtFor) return
       logger.error("Failed to build listing pack", {
@@ -133,6 +148,9 @@ export function ListingPackPanel({
       if (requestKey.current === builtFor) setLoading(false)
     }
   }
+
+  // Never show a pack built from other inputs, even for the render before the effect runs.
+  const pack = built && built.key === inputsKey ? built.pack : null
 
   return (
     <div className="space-y-3" data-testid="listing-pack-panel">

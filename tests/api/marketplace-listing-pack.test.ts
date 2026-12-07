@@ -42,6 +42,13 @@ describe("POST /api/marketplace action=listing-pack", () => {
     expect(gumtree.description).toContain("Collection in Stellenbosch, Western Cape")
   })
 
+  it("accepts a price that rounds up to R1", async () => {
+    const response = await post({ action: "listing-pack", title: "Chair", price: 0.5 })
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.data.packs[0].price.field).toBe("1")
+  })
+
   it("limits the pack to the requested platforms", async () => {
     const response = await post({
       action: "listing-pack",
@@ -56,6 +63,7 @@ describe("POST /api/marketplace action=listing-pack", () => {
   it.each([
     ["missing title", { price: 100 }],
     ["zero price", { title: "Chair", price: 0 }],
+    ["price that rounds to R0", { title: "Chair", price: 0.49 }],
     ["price as text", { title: "Chair", price: "100" }],
     ["unknown platform", { title: "Chair", price: 100, platforms: ["olx"] }],
   ])("rejects %s with 400", async (_label, fields) => {

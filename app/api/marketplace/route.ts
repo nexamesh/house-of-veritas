@@ -192,7 +192,15 @@ const MAX_LISTING_PRICE_RANDS = 10_000_000
 const listingPackSchema = z.object({
   title: z.string().trim().min(1).max(500),
   description: z.string().max(20_000).default(""),
-  price: z.number().finite().positive().max(MAX_LISTING_PRICE_RANDS),
+  price: z
+    .number()
+    .finite()
+    .positive()
+    .max(MAX_LISTING_PRICE_RANDS)
+    // Platforms take whole rands; a price that rounds to R0 would list the item for free.
+    .refine((rands) => Math.round(Math.round(rands * 100) / 100) >= 1, {
+      message: "Price must be at least R1 after rounding to whole rands",
+    }),
   condition: z.string().trim().max(60).optional(),
   location: z.string().trim().max(100).optional(),
   province: z.string().trim().max(60).optional(),
