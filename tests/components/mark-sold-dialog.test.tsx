@@ -65,6 +65,21 @@ describe("MarkSoldDialog", () => {
     })
   })
 
+  it("omits the listing for a private sale so it lands on the removal list", async () => {
+    const fetchMock = mockFetch(200, { success: true, removalChecklist: [] })
+    const user = userEvent.setup()
+    render(<MarkSoldDialog target={target} onClose={vi.fn()} onSold={vi.fn()} />)
+
+    await user.click(screen.getByTestId("sold-privately-checkbox"))
+    await user.click(screen.getByTestId("confirm-sold-btn"))
+
+    await screen.findByTestId("removal-checklist")
+    const [, init] = fetchMock.mock.calls[0]
+    const sent = JSON.parse(init.body as string)
+    expect(sent).toMatchObject({ action: "mark-sold", assetId: "asset_1" })
+    expect(sent).not.toHaveProperty("soldListingId")
+  })
+
   it("shows the server's error and stays open", async () => {
     mockFetch(409, { error: "Asset is already marked as sold" })
     const onSold = vi.fn()

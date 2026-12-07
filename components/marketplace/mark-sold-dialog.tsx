@@ -5,6 +5,7 @@ import { CheckCircle, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -41,6 +42,7 @@ interface MarkSoldDialogProps {
 export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps) {
   const [amount, setAmount] = useState("")
   const [soldOn, setSoldOn] = useState(toISODateString())
+  const [soldPrivately, setSoldPrivately] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [removalChecklist, setRemovalChecklist] = useState<RemovalTask[] | null>(null)
@@ -49,6 +51,7 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
     if (!target) return
     setAmount(String(target.askingPrice))
     setSoldOn(toISODateString())
+    setSoldPrivately(false)
     setError(null)
     setRemovalChecklist(null)
   }, [target])
@@ -69,7 +72,8 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
         body: {
           action: "mark-sold",
           assetId: target.assetId,
-          soldListingId: target.listingId,
+          // A private sale omits the listing, so every live listing goes on the removal list.
+          soldListingId: soldPrivately ? undefined : target.listingId,
           saleAmount,
           soldAt: soldOn,
         },
@@ -95,7 +99,11 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
         <DialogHeader>
           <DialogTitle>Mark as sold</DialogTitle>
           <DialogDescription className="text-white/60">
-            {target ? `${target.assetName} sold through ${target.platformName}` : null}
+            {target
+              ? soldPrivately
+                ? `${target.assetName} sold privately or elsewhere`
+                : `${target.assetName} sold through ${target.platformName}`
+              : null}
           </DialogDescription>
         </DialogHeader>
 
@@ -124,6 +132,18 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
                 onChange={(e) => setSoldOn(e.target.value)}
                 className="border-white/10 bg-white/5"
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="sold-privately"
+                checked={soldPrivately}
+                onCheckedChange={(checked) => setSoldPrivately(checked === true)}
+                data-testid="sold-privately-checkbox"
+              />
+              <Label htmlFor="sold-privately" className="font-normal">
+                Sold privately or somewhere else
+                {target ? ` (not through ${target.platformName})` : ""}
+              </Label>
             </div>
             {error && (
               <p className="text-sm text-red-400" role="alert">
