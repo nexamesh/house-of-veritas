@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { AlertCircle, CheckCircle, Copy, ExternalLink, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { apiFetch } from "@/lib/api-client"
@@ -92,7 +92,20 @@ export function ListingPackPanel({
   const priceValue = Number.parseFloat(price)
   const canBuild = title.trim().length > 0 && Number.isFinite(priceValue) && priceValue > 0
 
+  // A pack is only valid for the inputs it was built from. When any input
+  // changes, drop the old pack and ignore any response still in flight, so a
+  // copy button never hands out an outdated title, price or description.
+  const inputsKey = JSON.stringify([title, description, price, condition, photos])
+  const requestKey = useRef(inputsKey)
+  useEffect(() => {
+    requestKey.current = inputsKey
+    setPack(null)
+    setError(null)
+    setLoading(false)
+  }, [inputsKey])
+
   const build = async () => {
+    const builtFor = inputsKey
     setLoading(true)
     setError(null)
     try {
@@ -108,14 +121,16 @@ export function ListingPackPanel({
         },
         label: "ListingPack",
       })
+      if (requestKey.current !== builtFor) return
       setPack(result?.data ?? null)
     } catch (err: unknown) {
+      if (requestKey.current !== builtFor) return
       logger.error("Failed to build listing pack", {
         error: err instanceof Error ? err.message : String(err),
       })
       setError("Could not build the listing pack. Check the title and price.")
     } finally {
-      setLoading(false)
+      if (requestKey.current === builtFor) setLoading(false)
     }
   }
 

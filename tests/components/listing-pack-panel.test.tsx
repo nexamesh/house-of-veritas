@@ -67,3 +67,37 @@ describe("ListingPackPanel", () => {
     expect(await screen.findByText(/Could not build the listing pack/)).toBeInTheDocument()
   })
 })
+
+describe("ListingPackPanel staleness", () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  it("clears the pack when the price changes after building", async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiFetch).mockResolvedValue({
+      data: buildListingPack({ title: "Chair", description: "", priceCents: 50000 }),
+    })
+
+    const { rerender } = render(<ListingPackPanel title="Chair" description="" price="500" />)
+    await user.click(screen.getByTestId("build-listing-pack-btn"))
+    expect(await screen.findByTestId("listing-pack-gumtree")).toBeInTheDocument()
+
+    rerender(<ListingPackPanel title="Chair" description="" price="450" />)
+    expect(screen.queryByTestId("listing-pack-gumtree")).not.toBeInTheDocument()
+  })
+
+  it("ignores a response for inputs that changed while it was in flight", async () => {
+    const user = userEvent.setup()
+    let resolve: (value: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockReturnValue(new Promise((r) => (resolve = r)))
+
+    const { rerender } = render(<ListingPackPanel title="Chair" description="" price="500" />)
+    await user.click(screen.getByTestId("build-listing-pack-btn"))
+    rerender(<ListingPackPanel title="Chair" description="" price="450" />)
+
+    resolve({ data: buildListingPack({ title: "Chair", description: "", priceCents: 50000 }) })
+    await waitFor(() => expect(screen.getByTestId("build-listing-pack-btn")).toBeEnabled())
+    expect(screen.queryByTestId("listing-pack-gumtree")).not.toBeInTheDocument()
+  })
+})
