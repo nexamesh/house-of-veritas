@@ -4,8 +4,10 @@ import {
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
 import { withAuth, withRole } from "@/lib/auth/rbac"
-
-const DEMO_DATA_ENABLED = process.env.ALLOW_DEMO_DATA === "true"
+import { listings, type MarketplaceListing } from "@/lib/marketplace/listing-store"
+import { assets } from "@/lib/assets/asset-store"
+import { applySale, confirmRemoval, markSoldInputSchema } from "@/lib/marketplace/sale"
+import { logger } from "@/lib/logger"
 
 // Initialize marketplace service with environment configs
 const marketplaceConfigs = [
@@ -108,85 +110,6 @@ const MARKETPLACE_PLATFORMS = {
   },
 }
 
-// Listing interface
-interface MarketplaceListing {
-  id: string
-  assetId: string
-  assetName: string
-  platform: string
-  listingType: "fixed_price" | "auction" | "best_offer"
-  price: number
-  reservePrice?: number
-  title: string
-  description: string
-  photos: string[]
-  category: string
-  condition: string
-  location: string
-  contactPhone: string
-  contactEmail: string
-  status: "draft" | "pending" | "active" | "sold" | "expired" | "cancelled"
-  listingUrl?: string
-  externalListingId?: string
-  manualInstructions?: string
-  views?: number
-  inquiries?: number
-  createdAt: string
-  expiresAt?: string
-}
-
-const DEMO_LISTINGS: MarketplaceListing[] = [
-  {
-    id: "listing_001",
-    assetId: "asset_003",
-    assetName: "Bosch GWS 22-230 Angle Grinder",
-    platform: "gumtree",
-    listingType: "fixed_price",
-    price: 650,
-    title: "Bosch 230mm Angle Grinder - Good Condition",
-    description:
-      "Bosch GWS 22-230 angle grinder, 2200W. Well maintained, works perfectly. New brushes fitted Aug 2025. Selling due to upgrade.",
-    photos: ["/assets/grinder-1.jpg"],
-    category: "tools",
-    condition: "fair",
-    location: "Stellenbosch",
-    contactPhone: "+27711488390",
-    contactEmail: "sales@houseofv.com",
-    status: "active",
-    listingUrl: "https://gumtree.co.za/a-123456",
-    views: 45,
-    inquiries: 3,
-    createdAt: "2026-02-15T10:00:00Z",
-    expiresAt: "2026-03-15T10:00:00Z",
-  },
-  {
-    id: "listing_002",
-    assetId: "asset_005",
-    assetName: "Weber Genesis II E-410",
-    platform: "gumtree",
-    listingType: "fixed_price",
-    price: 15000,
-    title: "Weber Genesis II 4-Burner Gas Braai - Excellent Condition",
-    description:
-      "Premium Weber Genesis II E-410 gas braai. 4 burners, stainless steel. Regularly cleaned and maintained. Cover included. Ideal for entertaining.",
-    photos: ["/assets/braai-1.jpg"],
-    category: "outdoor",
-    condition: "good",
-    location: "Stellenbosch",
-    contactPhone: "+27711488390",
-    contactEmail: "sales@houseofv.com",
-    status: "active",
-    listingUrl: "https://gumtree.co.za/a-789012",
-    views: 128,
-    inquiries: 7,
-    createdAt: "2026-02-10T10:00:00Z",
-    expiresAt: "2026-03-10T10:00:00Z",
-  },
-]
-
-// In-memory listings store
-let listings: MarketplaceListing[] = DEMO_DATA_ENABLED ? [...DEMO_LISTINGS] : []
-
 // GET - List marketplace listings or get platforms
 export const GET = withAuth(async (request) => {
   const { searchParams } = new URL(request.url)
@@ -218,11 +141,12 @@ export const GET = withAuth(async (request) => {
   // Summary
   const summary = {
     total: filteredListings.length,
-    active: filteredListings.filter((l) => l.status === "active").length,
+    active: filteredListings.filter((l) => l.status === "active" && !l.removalStatus).length,
     totalViews: filteredListings.reduce((sum, l) => sum + (l.views || 0), 0),
     totalInquiries: filteredListings.reduce((sum, l) => sum + (l.inquiries || 0), 0),
+    pendingRemoval: filteredListings.filter((l) => l.removalStatus === "pending").length,
     potentialRevenue: filteredListings
-      .filter((l) => l.status === "active")
+      .filter((l) => l.status === "active" && !l.removalStatus)
       .reduce((sum, l) => sum + l.price, 0),
   }
 
@@ -410,6 +334,69 @@ export const POST = withRole("admin")(async (request) => {
         publishResults,
         note: "Listings created as drafts. Visit each platform to complete posting.",
       })
+    }
+
+    // Mark an asset as sold, record the amount, and flag other live listings for removal
+    if (action === "mark-sold") {
+      const parsed = markSoldInputSchema.safeParse(body)
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid request" },
+          { status: 400 }
+        )
+      }
+
+      const assetIndex = assets.findIndex((a) => a.id === parsed.data.assetId)
+      const result = applySale(
+        assets[assetIndex],
+        listings.filter((l) => l.assetId === parsed.data.assetId),
+        parsed.data
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+
+      assets[assetIndex] = result.asset
+      for (const updated of result.listings) {
+        const i = listings.findIndex((l) => l.id === updated.id)
+        if (i !== -1) listings[i] = updated
+      }
+
+      logger.info("Asset marked as sold", {
+        assetId: result.asset.id,
+        soldVia: result.asset.soldVia,
+        pendingRemovals: result.removalChecklist.length,
+      })
+
+      return NextResponse.json({
+        success: true,
+        asset: result.asset,
+        listings: result.listings,
+        removalChecklist: result.removalChecklist.map((task) => ({
+          ...task,
+          platformName:
+            MARKETPLACE_PLATFORMS[task.platform as keyof typeof MARKETPLACE_PLATFORMS]?.name ??
+            task.platform,
+          manageUrl:
+            task.listingUrl ??
+            MARKETPLACE_PLATFORMS[task.platform as keyof typeof MARKETPLACE_PLATFORMS]?.url,
+        })),
+      })
+    }
+
+    // Confirm a listing was taken down on its platform after the asset sold
+    if (action === "confirm-removed") {
+      const { listingId } = body
+      if (typeof listingId !== "string" || !listingId) {
+        return NextResponse.json({ error: "listingId is required" }, { status: 400 })
+      }
+      const index = listings.findIndex((l) => l.id === listingId)
+      const result = confirmRemoval(listings[index])
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      listings[index] = result.listing
+      return NextResponse.json({ success: true, listing: result.listing })
     }
 
     // Create single listing

@@ -40,6 +40,7 @@ import {
 } from "lucide-react"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
+import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
 
 interface MarketplaceListing {
   id: string
@@ -55,6 +56,7 @@ interface MarketplaceListing {
   condition: string
   location: string
   status: string
+  removalStatus?: "pending" | "removed"
   listingUrl?: string
   views?: number
   inquiries?: number
@@ -113,6 +115,7 @@ export default function MarketplacePage() {
   const [isGenerateDialogOpen, setIsGenerateDialogOpen] = useState(false)
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null)
   const [generatedListing, setGeneratedListing] = useState<any>(null)
+  const [markSoldTarget, setMarkSoldTarget] = useState<MarkSoldTarget | null>(null)
 
   // Form states
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(["gumtree"])
@@ -214,6 +217,21 @@ export default function MarketplacePage() {
       }
     } catch (error) {
       logger.error("Failed to publish", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  const handleConfirmRemoved = async (listingId: string) => {
+    try {
+      await apiFetch("/api/marketplace", {
+        method: "POST",
+        body: { action: "confirm-removed", listingId },
+        label: "ConfirmRemoved",
+      })
+      fetchListings()
+    } catch (error) {
+      logger.error("Failed to confirm listing removal", {
         error: error instanceof Error ? error.message : String(error),
       })
     }
@@ -398,6 +416,47 @@ export default function MarketplacePage() {
                     </div>
                   )}
 
+                  {listing.removalStatus === "pending" && (
+                    <div
+                      className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3"
+                      data-testid={`listing-removal-${listing.id}`}
+                    >
+                      <p className="text-sm text-amber-200">
+                        Sold elsewhere. Remove this listing from{" "}
+                        {platforms[listing.platform]?.name || listing.platform}.
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full border-amber-500/40"
+                        onClick={() => handleConfirmRemoved(listing.id)}
+                      >
+                        <CheckCircle className="mr-2 h-4 w-4" />
+                        I&apos;ve removed it
+                      </Button>
+                    </div>
+                  )}
+
+                  {(listing.status === "active" || listing.status === "pending") &&
+                    !listing.removalStatus && (
+                      <Button
+                        className="w-full bg-purple-600 hover:bg-purple-700"
+                        onClick={() =>
+                          setMarkSoldTarget({
+                            listingId: listing.id,
+                            assetId: listing.assetId,
+                            assetName: listing.assetName || listing.title,
+                            platformName: platforms[listing.platform]?.name || listing.platform,
+                            askingPrice: listing.price,
+                          })
+                        }
+                        data-testid={`mark-sold-${listing.id}`}
+                      >
+                        <DollarSign className="mr-2 h-4 w-4" />
+                        Mark as sold
+                      </Button>
+                    )}
+
                   {listing.listingUrl && (
                     <Button variant="outline" className="w-full border-white/10" asChild>
                       <a href={listing.listingUrl} target="_blank" rel="noopener noreferrer">
@@ -454,6 +513,12 @@ export default function MarketplacePage() {
             </CardContent>
           </Card>
         )}
+
+        <MarkSoldDialog
+          target={markSoldTarget}
+          onClose={() => setMarkSoldTarget(null)}
+          onSold={fetchListings}
+        />
 
         {/* Generate Listing Dialog */}
         <Dialog open={isGenerateDialogOpen} onOpenChange={setIsGenerateDialogOpen}>
