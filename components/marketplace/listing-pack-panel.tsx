@@ -1,0 +1,150 @@
+"use client"
+
+import { useState } from "react"
+import { AlertCircle, CheckCircle, Copy, ExternalLink, Package } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { apiFetch } from "@/lib/api-client"
+import { logger } from "@/lib/logger"
+import type { ListingPack, PlatformListingPack } from "@/lib/services/listing-pack"
+
+interface ListingPackPanelProps {
+  title: string
+  description: string
+  /** Price in rands as typed in the form. */
+  price: string
+  condition?: string
+  photos?: string[]
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch (error: unknown) {
+      logger.error("Failed to copy listing pack field", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  return (
+    <Button type="button" size="sm" variant="outline" onClick={copy} aria-label={`Copy ${label}`}>
+      {copied ? <CheckCircle className="mr-1 h-3 w-3" /> : <Copy className="mr-1 h-3 w-3" />}
+      {copied ? "Copied" : label}
+    </Button>
+  )
+}
+
+function PlatformPackCard({ pack }: { pack: PlatformListingPack }) {
+  const truncated = pack.truncated.title || pack.truncated.description
+  return (
+    <div
+      className="space-y-2 rounded-lg border border-white/10 bg-white/5 p-3"
+      data-testid={`listing-pack-${pack.platform}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-white">{pack.platformName}</span>
+        <a
+          href={pack.postUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1 text-xs text-amber-400 hover:underline"
+        >
+          Open posting page <ExternalLink className="h-3 w-3" />
+        </a>
+      </div>
+      <p className="text-sm text-white">{pack.title}</p>
+      <p className="text-sm text-white/70">{pack.price.display}</p>
+      <p className="text-xs text-white/50">
+        {pack.photos.length} photo{pack.photos.length === 1 ? "" : "s"}
+        {pack.omittedPhotos.length > 0 && `, ${pack.omittedPhotos.length} over the limit left out`}
+      </p>
+      {truncated && (
+        <p className="flex items-center gap-1 text-xs text-yellow-400">
+          <AlertCircle className="h-3 w-3" /> Shortened to fit {pack.platformName}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <CopyButton text={pack.title} label="Title" />
+        <CopyButton text={pack.price.field} label="Price" />
+        <CopyButton text={pack.description} label="Description" />
+        <CopyButton text={pack.pasteText} label="Whole pack" />
+      </div>
+    </div>
+  )
+}
+
+export function ListingPackPanel({
+  title,
+  description,
+  price,
+  condition,
+  photos,
+}: ListingPackPanelProps) {
+  const [pack, setPack] = useState<ListingPack | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const priceValue = Number.parseFloat(price)
+  const canBuild = title.trim().length > 0 && Number.isFinite(priceValue) && priceValue > 0
+
+  const build = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await apiFetch<{ data?: ListingPack }>("/api/marketplace", {
+        method: "POST",
+        body: {
+          action: "listing-pack",
+          title,
+          description,
+          price: priceValue,
+          condition: condition || undefined,
+          photos: photos ?? [],
+        },
+        label: "ListingPack",
+      })
+      setPack(result?.data ?? null)
+    } catch (err: unknown) {
+      logger.error("Failed to build listing pack", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+      setError("Could not build the listing pack. Check the title and price.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3" data-testid="listing-pack-panel">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={build}
+        disabled={!canBuild || loading}
+        data-testid="build-listing-pack-btn"
+      >
+        <Package className="mr-2 h-4 w-4" />
+        {loading ? "Building…" : "Build listing pack for Gumtree and Facebook"}
+      </Button>
+      {error && <p className="text-sm text-red-400">{error}</p>}
+      {pack && (
+        <div className="space-y-2">
+          {pack.rejectedPhotos.length > 0 && (
+            <p className="text-xs text-yellow-400">
+              {pack.rejectedPhotos.length} photo link
+              {pack.rejectedPhotos.length === 1 ? " was" : "s were"} not a web address and left out.
+            </p>
+          )}
+          {pack.packs.map((p) => (
+            <PlatformPackCard key={p.platform} pack={p} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
