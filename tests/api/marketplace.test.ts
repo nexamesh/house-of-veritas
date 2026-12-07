@@ -31,6 +31,17 @@ const listingBody = {
   condition: "fair",
 }
 
+const autoPublishBody = {
+  assetId: "asset_003",
+  assetName: "Bosch angle grinder",
+  platforms: ["gumtree"],
+  title: "Bosch 230mm angle grinder",
+  description: "Works well",
+  price: 650,
+  category: "tools",
+  condition: "fair",
+}
+
 describe("/api/marketplace persistence", () => {
   beforeEach(() => {
     vi.stubEnv("ALLOW_DEMO_DATA", "false")
@@ -105,5 +116,34 @@ describe("/api/marketplace persistence", () => {
     expect(await list.json()).toEqual({ error: "Listing storage is unavailable" })
 
     expect((await POST(post(listingBody))).status).toBe(503)
+  })
+
+  it("saves auto-published listings for each platform", async () => {
+    const { rows } = installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
+
+    const response = await POST(post({ action: "auto-publish", ...autoPublishBody }))
+    const data = await response.json()
+
+    expect(data.success).toBe(true)
+    expect(rows.map((r) => JSON.parse(String(r.Data)).platform)).toEqual(["gumtree"])
+  })
+
+  it("still returns publish links when listings cannot be saved after publishing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("down", { status: 502 }))
+    )
+    const { POST } = await loadRoute()
+
+    const response = await POST(post({ action: "auto-publish", ...autoPublishBody }))
+
+    expect(response.status).toBe(200)
+    const data = await response.json()
+    expect(data).toMatchObject({ success: false, persisted: false })
+    expect(data.error).toMatch(/Do not publish again/)
+    expect(data.publishResults[0].platform).toBe("gumtree")
+    expect(data.publishResults[0].listingUrl).toContain("gumtree")
+    expect(data.listings).toHaveLength(1)
   })
 })

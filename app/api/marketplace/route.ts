@@ -320,8 +320,11 @@ export const POST = withRole("admin")(async (request) => {
         platforms
       )
 
-      // Create local listings for tracking
+      // Create local listings for tracking. Publishing has already happened at
+      // this point, so a storage failure must not hide the external links: the
+      // caller needs them to avoid publishing the same item twice on retry.
       const newListings: MarketplaceListing[] = []
+      let persistenceFailed = false
 
       for (const result of publishResults) {
         const platformKey = result.platform
@@ -352,7 +355,32 @@ export const POST = withRole("admin")(async (request) => {
           expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         }
 
-        newListings.push(await getListingStore().create(listing))
+        if (persistenceFailed) {
+          newListings.push(listing)
+          continue
+        }
+        try {
+          newListings.push(await getListingStore().create(listing))
+        } catch (error: unknown) {
+          if (!(error instanceof MarketplaceStoreError)) throw error
+          persistenceFailed = true
+          newListings.push(listing)
+        }
+      }
+
+      if (persistenceFailed) {
+        logger.error("Published listings could not be saved", {
+          platforms: publishResults.map((r) => r.platform),
+          externalListingIds: publishResults.map((r) => r.listingId).filter(Boolean),
+        })
+        return NextResponse.json({
+          success: false,
+          persisted: false,
+          error:
+            "Published, but the listings could not be saved. Do not publish again; keep these links.",
+          listings: newListings,
+          publishResults,
+        })
       }
 
       return NextResponse.json({
