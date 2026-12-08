@@ -313,6 +313,8 @@ module "webapp" {
   baserow_table_contractor_contracts               = var.baserow_table_contractor_contracts
   baserow_table_insurance_claims                   = var.baserow_table_insurance_claims
   baserow_table_deal_radar_listings                = var.baserow_table_deal_radar_listings
+  baserow_table_marketplace_listings               = var.baserow_table_marketplace_listings
+  baserow_table_sale_assets                        = var.baserow_table_sale_assets
   radar_enabled                                    = var.radar_enabled
   docuseal_api_key                                 = var.docuseal_api_key
   document_intelligence_endpoint                   = try(module.cognitive[0].endpoint, "")

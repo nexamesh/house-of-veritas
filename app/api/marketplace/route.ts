@@ -4,6 +4,11 @@ import {
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
 import { withAuth, withRole } from "@/lib/auth/rbac"
+import { logger } from "@/lib/logger"
+import {
+  createRecordStoreResolver,
+  MarketplaceStoreError,
+} from "@/lib/repositories/marketplace-repository"
 
 const DEMO_DATA_ENABLED = process.env.ALLOW_DEMO_DATA === "true"
 
@@ -184,11 +189,28 @@ const DEMO_LISTINGS: MarketplaceListing[] = [
   },
 ]
 
-// In-memory listings store
-let listings: MarketplaceListing[] = DEMO_DATA_ENABLED ? [...DEMO_LISTINGS] : []
+// Persisted in Baserow when BASEROW_TABLE_MARKETPLACE_LISTINGS is set; memory otherwise.
+const getListingStore = createRecordStoreResolver<MarketplaceListing>({
+  collection: "marketplace_listings",
+  tableEnvVar: "BASEROW_TABLE_MARKETPLACE_LISTINGS",
+  seed: () => (DEMO_DATA_ENABLED ? DEMO_LISTINGS : []),
+})
+
+function storeUnavailable() {
+  return NextResponse.json({ error: "Listing storage is unavailable" }, { status: 503 })
+}
 
 // GET - List marketplace listings or get platforms
 export const GET = withAuth(async (request) => {
+  try {
+    return await listListings(request)
+  } catch (error: unknown) {
+    if (error instanceof MarketplaceStoreError) return storeUnavailable()
+    throw error
+  }
+})
+
+async function listListings(request: Request) {
   const { searchParams } = new URL(request.url)
   const action = searchParams.get("action")
   const platform = searchParams.get("platform")
@@ -203,7 +225,7 @@ export const GET = withAuth(async (request) => {
   }
 
   // Filter listings
-  let filteredListings = [...listings]
+  let filteredListings = await getListingStore().list()
 
   if (platform) {
     filteredListings = filteredListings.filter((l) => l.platform === platform)
@@ -230,7 +252,7 @@ export const GET = withAuth(async (request) => {
     listings: filteredListings,
     summary,
   })
-})
+}
 
 // POST - Create listing or auto-publish
 export const POST = withRole("admin")(async (request) => {
@@ -298,8 +320,11 @@ export const POST = withRole("admin")(async (request) => {
         platforms
       )
 
-      // Create local listings for tracking
+      // Create local listings for tracking. Publishing has already happened at
+      // this point, so a storage failure must not hide the external links: the
+      // caller needs them to avoid publishing the same item twice on retry.
       const newListings: MarketplaceListing[] = []
+      let persistenceFailed = false
 
       for (const result of publishResults) {
         const platformKey = result.platform
@@ -330,8 +355,32 @@ export const POST = withRole("admin")(async (request) => {
           expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         }
 
-        listings.push(listing)
-        newListings.push(listing)
+        if (persistenceFailed) {
+          newListings.push(listing)
+          continue
+        }
+        try {
+          newListings.push(await getListingStore().create(listing))
+        } catch (error: unknown) {
+          if (!(error instanceof MarketplaceStoreError)) throw error
+          persistenceFailed = true
+          newListings.push(listing)
+        }
+      }
+
+      if (persistenceFailed) {
+        logger.error("Published listings could not be saved", {
+          platforms: publishResults.map((r) => r.platform),
+          externalListingIds: publishResults.map((r) => r.listingId).filter(Boolean),
+        })
+        return NextResponse.json({
+          success: false,
+          persisted: false,
+          error:
+            "Published, but the listings could not be saved. Do not publish again; keep these links.",
+          listings: newListings,
+          publishResults,
+        })
       }
 
       return NextResponse.json({
@@ -394,8 +443,7 @@ export const POST = withRole("admin")(async (request) => {
           expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         }
 
-        listings.push(listing)
-        newListings.push(listing)
+        newListings.push(await getListingStore().create(listing))
 
         publishResults.push({
           platform: platformKey,
@@ -453,14 +501,18 @@ export const POST = withRole("admin")(async (request) => {
       createdAt: new Date().toISOString(),
     }
 
-    listings.push(newListing)
+    await getListingStore().create(newListing)
 
     return NextResponse.json({
       success: true,
       listing: newListing,
       postUrl: MARKETPLACE_PLATFORMS[platform as keyof typeof MARKETPLACE_PLATFORMS]?.postUrl,
     })
-  } catch (error) {
+  } catch (error: unknown) {
+    if (error instanceof MarketplaceStoreError) return storeUnavailable()
+    logger.error("Marketplace listing operation failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
     return NextResponse.json({ error: "Operation failed" }, { status: 500 })
   }
 })
@@ -475,21 +527,31 @@ export const PUT = withRole("admin")(async (request) => {
       return NextResponse.json({ error: "Listing ID required" }, { status: 400 })
     }
 
-    const index = listings.findIndex((l) => l.id === id)
-    if (index === -1) {
+    const store = getListingStore()
+    const listing = await store.get(id)
+    if (!listing) {
       return NextResponse.json({ error: "Listing not found" }, { status: 404 })
     }
 
-    if (status) listings[index].status = status
-    if (views !== undefined) listings[index].views = views
-    if (inquiries !== undefined) listings[index].inquiries = inquiries
-    if (listingUrl) listings[index].listingUrl = listingUrl
+    if (status) listing.status = status
+    if (views !== undefined) listing.views = views
+    if (inquiries !== undefined) listing.inquiries = inquiries
+    if (listingUrl) listing.listingUrl = listingUrl
+
+    const updated = await store.update(listing)
+    if (!updated) {
+      return NextResponse.json({ error: "Listing not found" }, { status: 404 })
+    }
 
     return NextResponse.json({
       success: true,
-      listing: listings[index],
+      listing: updated,
     })
-  } catch (error) {
+  } catch (error: unknown) {
+    if (error instanceof MarketplaceStoreError) return storeUnavailable()
+    logger.error("Marketplace listing update failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
     return NextResponse.json({ error: "Update failed" }, { status: 500 })
   }
 })

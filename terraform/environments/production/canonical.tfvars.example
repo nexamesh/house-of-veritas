@@ -66,6 +66,11 @@ radar_row_delta_threshold_pct       = 60
 baserow_table_deal_radar_listings   = ""
 baserow_table_deal_radar_quarantine = ""
 
+# Marketplace persistence (Baserow tables with "Record ID" + "Data" fields).
+# Empty keeps listings and sale assets in memory only.
+baserow_table_marketplace_listings = ""
+baserow_table_sale_assets          = ""
+
 # These variables are currently kept for compatibility. The compute and
 # gateway modules derive live names internally as prod-docuseal, prod-baserow,
 # and prod-appgw.
