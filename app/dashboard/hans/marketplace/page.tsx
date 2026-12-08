@@ -41,6 +41,7 @@ import {
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
 import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
+import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
 
 interface MarketplaceListing {
   id: string
@@ -84,6 +85,7 @@ interface Asset {
   currentValue?: number
   salePrice?: number
   saleStatus: string
+  photos?: string[]
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -677,6 +679,15 @@ export default function MarketplacePage() {
                   className="border-white/10 bg-white/5"
                 />
               </div>
+
+              {/* Ready-to-paste text for platforms without a posting API */}
+              <ListingPackPanel
+                title={listingTitle}
+                description={listingDescription}
+                price={listingPrice}
+                condition={selectedAsset?.condition}
+                photos={selectedAsset?.photos}
+              />
             </div>
             {publishWarning && (
               <div

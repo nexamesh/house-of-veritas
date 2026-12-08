@@ -4,6 +4,8 @@ import {
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
 import { withAuth, withRole } from "@/lib/auth/rbac"
+import { buildListingPack, LISTING_PACK_PLATFORMS } from "@/lib/services/listing-pack"
+import { z } from "zod"
 import { logger } from "@/lib/logger"
 import { MarketplaceStoreError } from "@/lib/repositories/marketplace-repository"
 import { getListingStore, type MarketplaceListing } from "@/lib/marketplace/listing-store"
@@ -111,6 +113,32 @@ const MARKETPLACE_PLATFORMS = {
   },
 }
 
+// Upper bound keeps cent conversion exact and rejects typos like an extra 000s.
+const MAX_LISTING_PRICE_RANDS = 10_000_000
+
+const listingPackSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  description: z.string().max(20_000).default(""),
+  price: z
+    .number()
+    .finite()
+    .positive()
+    .max(MAX_LISTING_PRICE_RANDS)
+    // Platforms take whole rands; a price that rounds to R0 would list the item for free.
+    .refine((rands) => Math.round(Math.round(rands * 100) / 100) >= 1, {
+      message: "Price must be at least R1 after rounding to whole rands",
+    }),
+  condition: z.string().trim().max(60).optional(),
+  location: z.string().trim().max(100).optional(),
+  province: z.string().trim().max(60).optional(),
+  photos: z.array(z.string().max(2048)).max(50).default([]),
+  negotiable: z.boolean().optional(),
+  platforms: z
+    .array(z.enum(LISTING_PACK_PLATFORMS))
+    .min(1)
+    .default([...LISTING_PACK_PLATFORMS]),
+})
+
 function storeUnavailable() {
   return NextResponse.json({ error: "Listing storage is unavailable" }, { status: 503 })
 }
@@ -194,6 +222,48 @@ export const POST = withRole("admin")(async (request) => {
       return NextResponse.json({
         success: true,
         generated: generatedListing,
+      })
+    }
+
+    // Build ready-to-paste text, price and photo list per platform
+    if (action === "listing-pack") {
+      const parsed = listingPackSchema.safeParse(body)
+      if (!parsed.success) {
+        return NextResponse.json(
+          {
+            error: "Invalid listing pack request",
+            issues: parsed.error.issues.map((i) => ({
+              path: i.path.join("."),
+              message: i.message,
+            })),
+          },
+          { status: 400 }
+        )
+      }
+      const input = parsed.data
+      const pack = buildListingPack(
+        {
+          title: input.title,
+          description: input.description,
+          priceCents: Math.round(input.price * 100),
+          condition: input.condition,
+          location: {
+            city: input.location || "Stellenbosch",
+            province: input.province ?? "Western Cape",
+          },
+          photos: input.photos,
+          negotiable: input.negotiable,
+        },
+        input.platforms
+      )
+
+      return NextResponse.json({
+        data: pack,
+        summary: {
+          platforms: pack.packs.map((p) => p.platform),
+          truncated: pack.packs.some((p) => p.truncated.title || p.truncated.description),
+          rejectedPhotos: pack.rejectedPhotos.length,
+        },
       })
     }
 
