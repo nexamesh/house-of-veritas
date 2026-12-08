@@ -4,7 +4,7 @@
   "enabledManagers": ["npm", "github-actions", "terraform", "pip_requirements"],
   "labels": ["dependencies"],
   "rangeStrategy": "bump",
-  "dependencyDashboard": true,
+  "dependencyDashboard": { "enabled": true },
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
   "packageRules": [

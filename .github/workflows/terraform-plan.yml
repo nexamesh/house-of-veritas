@@ -115,7 +115,9 @@ jobs:
         id: show-plan
         working-directory: ${{ env.WORKING_DIR }}
         run: |
-          plan="$(terraform show -no-color tfplan 2>&1 | head -c 60000 || true)"
+          full="$(terraform show -no-color tfplan 2>&1 || true)"
+          plan="$(printf '%s' "$full" | head -c 60000)"
+          [ "${#full}" -le 60000 ] || plan="$plan"$'\n\n[output truncated at 60000 bytes; see the job log]'
           [ -n "$plan" ] || plan="Terraform plan failed or produced no output; see the job log."
           delim="PLAN_$(openssl rand -hex 8)"
           { echo "plan<<$delim"; echo "$plan"; echo "$delim"; } >> "$GITHUB_OUTPUT"
