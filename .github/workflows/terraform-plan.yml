@@ -107,21 +107,20 @@ jobs:
             -no-color
         continue-on-error: true
 
-      - name: Upload Plan Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: tfplan
-          path: ${{ env.WORKING_DIR }}/tfplan
-          retention-days: 5
-
+      # Deliberately NOT uploading the binary tfplan: it embeds every -var value
+      # (db_admin_password, smtp_password, SSL cert) in cleartext, and any repo
+      # reader could download it. terraform-apply.yml re-plans, so nothing
+      # consumes it. `terraform show` masks sensitive values.
       - name: Capture Plan Output
         id: show-plan
         working-directory: ${{ env.WORKING_DIR }}
         run: |
-          plan="Terraform plan generated. Download the 'tfplan' artifact for full details."
-          echo "plan<<EOF" >> $GITHUB_OUTPUT
-          echo "$plan" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          full="$(terraform show -no-color tfplan 2>&1 || true)"
+          plan="$(printf '%s' "$full" | head -c 60000)"
+          [ "${#full}" -le 60000 ] || plan="$plan"$'\n\n[output truncated at 60000 bytes; see the job log]'
+          [ -n "$plan" ] || plan="Terraform plan failed or produced no output; see the job log."
+          delim="PLAN_$(openssl rand -hex 8)"
+          { echo "plan<<$delim"; echo "$plan"; echo "$delim"; } >> "$GITHUB_OUTPUT"
         continue-on-error: true
 
       - name: Comment PR with Plan

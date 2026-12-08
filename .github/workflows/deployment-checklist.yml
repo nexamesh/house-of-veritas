@@ -394,7 +394,8 @@ jobs:
   # ============================================
   e2e:
     name: "E2E Tests"
-    runs-on: ubuntu-latest
+    # Pinned: Playwright has no chromium build for ubuntu-latest's new release (26.04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:

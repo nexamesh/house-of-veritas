@@ -10,6 +10,9 @@
 export const LISTING_PACK_PLATFORMS = ["gumtree", "facebook"] as const
 export type ListingPackPlatform = (typeof LISTING_PACK_PLATFORMS)[number]
 
+/** Most photos one listing-pack request may carry; well above any platform's own limit. */
+export const LISTING_PACK_MAX_PHOTOS = 50
+
 interface PlatformLimits {
   name: string
   postUrl: string
