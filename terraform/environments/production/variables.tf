@@ -723,7 +723,7 @@ variable "mystira_oidc_client_secret_key_vault_secret_name" {
 variable "sluice_base_url" {
   description = "OpenAI-compatible Sluice LiteLLM gateway base URL"
   type        = string
-  default     = "https://litellm.sluice.phoenixvc.tech"
+  default     = "https://litellm.sluice.celladoresystems.com"
 }
 
 variable "sluice_guidance_model" {
