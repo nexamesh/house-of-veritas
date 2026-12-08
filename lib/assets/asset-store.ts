@@ -1,4 +1,5 @@
 import type { AssetCategory } from "@/lib/constants/asset-categories"
+import { createRecordStoreResolver } from "@/lib/repositories/marketplace-repository"
 
 const DEMO_DATA_ENABLED = process.env.ALLOW_DEMO_DATA === "true"
 
@@ -184,6 +185,11 @@ export const DEMO_ASSETS: Asset[] = [
   },
 ]
 
-// In-memory asset store (in production, use MongoDB). Shared with the marketplace
-// route so that marking an asset as sold updates both the asset and its listings.
-export const assets: Asset[] = DEMO_DATA_ENABLED ? [...DEMO_ASSETS] : []
+// Persisted in Baserow when BASEROW_TABLE_SALE_ASSETS is set; memory otherwise.
+// This is a separate table from BASEROW_TABLE_ASSETS (the check-out register),
+// whose row shape is different.
+export const getAssetStore = createRecordStoreResolver<Asset>({
+  collection: "sale_assets",
+  tableEnvVar: "BASEROW_TABLE_SALE_ASSETS",
+  seed: () => (DEMO_DATA_ENABLED ? DEMO_ASSETS : []),
+})

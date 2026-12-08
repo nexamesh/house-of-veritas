@@ -80,7 +80,8 @@ export const POST = withRole(
     let employeeId = resolvedEmployeeId!
 
     if (!isAdminOrOperator(context.role)) {
-      const callerEmployeeId = (await getEstateRepository().employees.resolveIdByAppId(context.userId)) ?? undefined
+      const callerEmployeeId =
+        (await getEstateRepository().employees.resolveIdByAppId(context.userId)) ?? undefined
       if (!callerEmployeeId || employeeId !== callerEmployeeId) {
         return NextResponse.json(
           { error: "You can only create loans for yourself" },
@@ -96,7 +97,10 @@ export const POST = withRole(
       return NextResponse.json({ error: "Valid numeric amount is required" }, { status: 400 })
     }
 
-    const existingLoans = await getEstateRepository().loans.list({ employee: employeeId, status: "Active" })
+    const existingLoans = await getEstateRepository().loans.list({
+      employee: employeeId,
+      status: "Active",
+    })
     const totalOutstanding = existingLoans.reduce((s, l) => s + l.outstandingBalance, 0)
     if (totalOutstanding >= MAX_OUTSTANDING) {
       return NextResponse.json(

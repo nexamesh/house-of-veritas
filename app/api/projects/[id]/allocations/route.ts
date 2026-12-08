@@ -23,7 +23,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params
   const { searchParams } = new URL(request.url)
   const requestedType = searchParams.get("type")
-  const type = requestedType === "material" || requestedType === "labour" ? requestedType : undefined
+  const type =
+    requestedType === "material" || requestedType === "labour" ? requestedType : undefined
 
   try {
     const allocations = await listJobAllocations(id, type)
@@ -37,7 +38,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export const POST = withRole("admin", "operator", "employee")(async (request, context) => {
+export const POST = withRole(
+  "admin",
+  "operator",
+  "employee"
+)(async (request, context) => {
   const params = await context.params
   const projectId = params?.id
   if (!projectId) return NextResponse.json({ error: "Project ID required" }, { status: 400 })
@@ -60,7 +65,10 @@ export const POST = withRole("admin", "operator", "employee")(async (request, co
       name,
       areaId: typeof body.areaId === "string" && body.areaId ? body.areaId : undefined,
       quantity: type === "material" ? quantity : undefined,
-      unit: type === "material" && typeof body.unit === "string" ? body.unit.trim() || undefined : undefined,
+      unit:
+        type === "material" && typeof body.unit === "string"
+          ? body.unit.trim() || undefined
+          : undefined,
       hours: type === "labour" ? hours : undefined,
       rateCents: type === "labour" ? rateCents : undefined,
       costCents,

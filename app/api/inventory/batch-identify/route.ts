@@ -54,10 +54,7 @@ export const POST = withAuth(async (request: Request, context) => {
     }
 
     if (images.length > 20) {
-      return NextResponse.json(
-        { error: "Batch preview is limited to 20 images" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Batch preview is limited to 20 images" }, { status: 400 })
     }
 
     const resolvedImages = await Promise.all(

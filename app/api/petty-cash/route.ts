@@ -154,7 +154,8 @@ export const PATCH = withRole("admin")(async (request, context) => {
     if (issuedBy !== undefined) updates.issuedBy = issuedBy
 
     if (status === "Approved" || status === "Issued") {
-      const approverId = approvedBy ?? (await getEstateRepository().employees.resolveIdByAppId(context.userId))
+      const approverId =
+        approvedBy ?? (await getEstateRepository().employees.resolveIdByAppId(context.userId))
       if (!approverId || typeof approverId !== "number") {
         return NextResponse.json(
           {
@@ -168,7 +169,8 @@ export const PATCH = withRole("admin")(async (request, context) => {
     }
 
     if (status === "Issued") {
-      const issuerId = issuedBy ?? (await getEstateRepository().employees.resolveIdByAppId(context.userId))
+      const issuerId =
+        issuedBy ?? (await getEstateRepository().employees.resolveIdByAppId(context.userId))
       if (!issuerId || typeof issuerId !== "number") {
         return NextResponse.json(
           {
@@ -181,10 +183,7 @@ export const PATCH = withRole("admin")(async (request, context) => {
       updates.issuedAt = toISODateString()
     }
 
-    const pc = await getEstateRepository().pettyCash.update(
-      id,
-      updates as Partial<PettyCash>
-    )
+    const pc = await getEstateRepository().pettyCash.update(id, updates as Partial<PettyCash>)
 
     if (!pc) {
       return NextResponse.json({ error: "Petty cash request not found" }, { status: 404 })

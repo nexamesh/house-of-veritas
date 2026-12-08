@@ -491,6 +491,18 @@ variable "baserow_table_deal_radar_quarantine" {
   default     = ""
 }
 
+variable "baserow_table_marketplace_listings" {
+  description = "Baserow table ID for marketplace listings (Record ID + Data fields)"
+  type        = string
+  default     = ""
+}
+
+variable "baserow_table_sale_assets" {
+  description = "Baserow table ID for sale-tracked assets (Record ID + Data fields)"
+  type        = string
+  default     = ""
+}
+
 variable "radar_enabled" {
   description = "Expose and publish the public Deal Radar experience"
   type        = bool

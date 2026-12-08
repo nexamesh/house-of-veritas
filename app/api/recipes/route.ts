@@ -30,37 +30,39 @@ function asNonNegativeInt(value: unknown): number | undefined {
   return value
 }
 
-function buildRecipe(payload: RecipeCreatePayload, ownerUserId: string, id = `recipe-${randomUUID()}`): RecipeRecord {
+function buildRecipe(
+  payload: RecipeCreatePayload,
+  ownerUserId: string,
+  id = `recipe-${randomUUID()}`
+): RecipeRecord {
   const now = new Date().toISOString()
   const audienceUserIds = normalizeRecipeAudienceUserIds(payload.audienceUserIds)
   const titleEn = asString(payload.titleEn)
   const titleAf = asString(payload.titleAf)
   if (!titleEn || !titleAf) throw new Error("titleEn/titleAf are required")
 
-  const ingredients =
-    (Array.isArray(payload.ingredients) ? payload.ingredients : [])
-      .filter((ingredient) => asString(ingredient.name))
-      .map((ingredient, index) => ({
-        id: asString(ingredient.id) ?? `ing-${id}-${index + 1}`,
-        quantity: ingredient.quantity,
-        unit: asString(ingredient.unit),
-        name: asString(ingredient.name) as string,
-        preparationNote: asString(ingredient.preparationNote),
-        section: asString(ingredient.section),
-      }))
+  const ingredients = (Array.isArray(payload.ingredients) ? payload.ingredients : [])
+    .filter((ingredient) => asString(ingredient.name))
+    .map((ingredient, index) => ({
+      id: asString(ingredient.id) ?? `ing-${id}-${index + 1}`,
+      quantity: ingredient.quantity,
+      unit: asString(ingredient.unit),
+      name: asString(ingredient.name) as string,
+      preparationNote: asString(ingredient.preparationNote),
+      section: asString(ingredient.section),
+    }))
 
-  const steps =
-    (Array.isArray(payload.steps) ? payload.steps : []).map((step, index) => {
-      const order = asNonNegativeInt(step.order as number) || index + 1
-      return {
-        id: asString(step.id) ?? `step-${id}-${index + 1}`,
-        order,
-        instructionEn: asString(step.instructionEn) ?? "",
-        instructionAf: asString(step.instructionAf) ?? "",
-        timerMinutes: asNonNegativeInt(step.timerMinutes as number),
-        section: asString(step.section),
-      }
-    })
+  const steps = (Array.isArray(payload.steps) ? payload.steps : []).map((step, index) => {
+    const order = asNonNegativeInt(step.order as number) || index + 1
+    return {
+      id: asString(step.id) ?? `step-${id}-${index + 1}`,
+      order,
+      instructionEn: asString(step.instructionEn) ?? "",
+      instructionAf: asString(step.instructionAf) ?? "",
+      timerMinutes: asNonNegativeInt(step.timerMinutes as number),
+      section: asString(step.section),
+    }
+  })
 
   const alternativeMethods = normalizeAlternativeMethods(payload.alternativeMethods, id)
 
@@ -87,7 +89,7 @@ function buildRecipe(payload: RecipeCreatePayload, ownerUserId: string, id = `re
   }
 }
 
-function ensureValidRecipeStatus(value: unknown): value is typeof KNOWN_RECIPE_STATUSES[number] {
+function ensureValidRecipeStatus(value: unknown): value is (typeof KNOWN_RECIPE_STATUSES)[number] {
   return typeof value === "string" && (KNOWN_RECIPE_STATUSES as string[]).includes(value)
 }
 
@@ -104,7 +106,11 @@ function validatePayload(recipe: RecipeRecord): string | null {
   return validateAlternativeMethods(recipe.alternativeMethods ?? [])
 }
 
-async function buildFilteredRecipesWithSummary(role: string, userId: string, filters: URLSearchParams) {
+async function buildFilteredRecipesWithSummary(
+  role: string,
+  userId: string,
+  filters: URLSearchParams
+) {
   const requestedStatus = asString(filters.get("status"))
   const includeStats = filters.get("withStats") === "true"
   const includeDrafts = filters.get("includeDrafts") === "true"
@@ -116,14 +122,20 @@ async function buildFilteredRecipesWithSummary(role: string, userId: string, fil
       return NextResponse.json({ error: "Invalid status" }, { status: 400 })
     }
     if (role !== "admin" && requestedStatus !== "published") {
-      return NextResponse.json({ error: "Only published recipes can be listed by residents" }, { status: 403 })
+      return NextResponse.json(
+        { error: "Only published recipes can be listed by residents" },
+        { status: 403 }
+      )
     }
     requestedStatusFilter = requestedStatus
   }
 
   if (role === "admin") {
     if (requestedStatusFilter) {
-      if (includeDrafts && (requestedStatusFilter === "published" || requestedStatusFilter === "draft")) {
+      if (
+        includeDrafts &&
+        (requestedStatusFilter === "published" || requestedStatusFilter === "draft")
+      ) {
         filteredStatus = ["draft", "published"]
       } else {
         filteredStatus = requestedStatusFilter
@@ -158,7 +170,12 @@ async function buildFilteredRecipesWithSummary(role: string, userId: string, fil
   }
 }
 
-export const GET = withRole("admin", "operator", "employee", "resident")(async (request, context) => {
+export const GET = withRole(
+  "admin",
+  "operator",
+  "employee",
+  "resident"
+)(async (request, context) => {
   try {
     const response = await buildFilteredRecipesWithSummary(
       context.role,
@@ -175,11 +192,19 @@ export const GET = withRole("admin", "operator", "employee", "resident")(async (
   }
 })
 
-export const POST = withRole("admin", "operator", "employee", "resident")(async (request, context) => {
+export const POST = withRole(
+  "admin",
+  "operator",
+  "employee",
+  "resident"
+)(async (request, context) => {
   try {
     const body = (await request.json()) as RecipeCreatePayload
     if (!body?.titleEn || !body?.titleAf || !body?.image || !Array.isArray(body.steps)) {
-      return NextResponse.json({ error: "titleEn, titleAf, image, ingredients and steps are required" }, { status: 400 })
+      return NextResponse.json(
+        { error: "titleEn, titleAf, image, ingredients and steps are required" },
+        { status: 400 }
+      )
     }
 
     const recipe = buildRecipe(body, context.userId)
@@ -192,6 +217,9 @@ export const POST = withRole("admin", "operator", "employee", "resident")(async 
     logger.error("Failed to create recipe", {
       error: error instanceof Error ? error.message : String(error),
     })
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to create recipe" }, { status: 500 })
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to create recipe" },
+      { status: 500 }
+    )
   }
 })

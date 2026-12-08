@@ -29,7 +29,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!projectName) return NextResponse.json({ error: "projectName is required" }, { status: 400 })
 
   try {
-    const [tasks, metadata] = await Promise.all([getEstateRepository().tasks.list({ status: undefined }), listJobTaskMetadata(id)])
+    const [tasks, metadata] = await Promise.all([
+      getEstateRepository().tasks.list({ status: undefined }),
+      listJobTaskMetadata(id),
+    ])
     const projectTasks = tasks.filter(
       (task) => task.project === projectName || metadata.some((item) => item.taskId === task.id)
     )
@@ -43,7 +46,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export const POST = withRole("admin", "operator", "employee")(async (request, context) => {
+export const POST = withRole(
+  "admin",
+  "operator",
+  "employee"
+)(async (request, context) => {
   const params = await context.params
   const projectId = params?.id
   if (!projectId) return NextResponse.json({ error: "Project ID required" }, { status: 400 })
@@ -53,7 +60,8 @@ export const POST = withRole("admin", "operator", "employee")(async (request, co
     const title = typeof body.title === "string" ? body.title.trim() : ""
     const projectName = typeof body.projectName === "string" ? body.projectName.trim() : ""
     if (!title) return NextResponse.json({ error: "title is required" }, { status: 400 })
-    if (!projectName) return NextResponse.json({ error: "projectName is required" }, { status: 400 })
+    if (!projectName)
+      return NextResponse.json({ error: "projectName is required" }, { status: 400 })
 
     const task = await getEstateRepository().tasks.create({
       title,
@@ -72,13 +80,18 @@ export const POST = withRole("admin", "operator", "employee")(async (request, co
       taskId: task.id,
       projectId,
       areaId: typeof body.areaId === "string" && body.areaId ? body.areaId : undefined,
-      groupName: typeof body.groupName === "string" && body.groupName.trim() ? body.groupName.trim() : undefined,
+      groupName:
+        typeof body.groupName === "string" && body.groupName.trim()
+          ? body.groupName.trim()
+          : undefined,
       createdAt: now,
       updatedAt: now,
     }
     await createJobTaskMetadata(taskMeta)
 
-    return NextResponse.json({ task: { ...task, areaId: taskMeta.areaId, groupName: taskMeta.groupName } })
+    return NextResponse.json({
+      task: { ...task, areaId: taskMeta.areaId, groupName: taskMeta.groupName },
+    })
   } catch (error) {
     logger.error("Failed to create grouped job task", {
       error: error instanceof Error ? error.message : String(error),

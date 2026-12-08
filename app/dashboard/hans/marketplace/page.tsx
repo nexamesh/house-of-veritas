@@ -122,6 +122,10 @@ export default function MarketplacePage() {
   const [listingTitle, setListingTitle] = useState("")
   const [listingDescription, setListingDescription] = useState("")
   const [listingPrice, setListingPrice] = useState("")
+  const [publishWarning, setPublishWarning] = useState<{
+    message: string
+    links: Array<{ platform: string; url?: string; listingId?: string }>
+  } | null>(null)
 
   const fetchListings = useCallback(async () => {
     try {
@@ -195,7 +199,12 @@ export default function MarketplacePage() {
     if (!selectedAsset || selectedPlatforms.length === 0) return
 
     try {
-      const data = await apiFetch<{ success?: boolean }>("/api/marketplace", {
+      const data = await apiFetch<{
+        success?: boolean
+        persisted?: boolean
+        error?: string
+        publishResults?: Array<{ platform: string; listingUrl?: string; listingId?: string }>
+      }>("/api/marketplace", {
         method: "POST",
         body: {
           action: "auto-publish",
@@ -210,6 +219,17 @@ export default function MarketplacePage() {
         },
         label: "PublishListing",
       })
+      if (data?.persisted === false) {
+        setPublishWarning({
+          message: data.error ?? "Published, but the listings could not be saved.",
+          links: (data.publishResults ?? []).map((r) => ({
+            platform: r.platform,
+            url: r.listingUrl,
+            listingId: r.listingId,
+          })),
+        })
+        return
+      }
       if (data?.success) {
         fetchListings()
         setIsPublishDialogOpen(false)
@@ -244,6 +264,7 @@ export default function MarketplacePage() {
     setListingTitle("")
     setListingDescription("")
     setListingPrice("")
+    setPublishWarning(null)
   }
 
   const formatCurrency = (val?: number) => {
@@ -581,7 +602,13 @@ export default function MarketplacePage() {
         </Dialog>
 
         {/* Publish Dialog */}
-        <Dialog open={isPublishDialogOpen} onOpenChange={setIsPublishDialogOpen}>
+        <Dialog
+          open={isPublishDialogOpen}
+          onOpenChange={(open) => {
+            setIsPublishDialogOpen(open)
+            if (!open) setPublishWarning(null)
+          }}
+        >
           <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto border-white/10 bg-[#0d0d12] text-white">
             <DialogHeader>
               <DialogTitle>Publish to Marketplaces</DialogTitle>
@@ -651,6 +678,30 @@ export default function MarketplacePage() {
                 />
               </div>
             </div>
+            {publishWarning && (
+              <div
+                role="alert"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200"
+                data-testid="publish-persistence-warning"
+              >
+                <p>{publishWarning.message}</p>
+                <ul className="mt-2 space-y-1">
+                  {publishWarning.links.map((link) => (
+                    <li key={link.platform}>
+                      {link.platform}:{" "}
+                      {link.url ? (
+                        <a href={link.url} target="_blank" rel="noreferrer" className="underline">
+                          {link.url}
+                        </a>
+                      ) : (
+                        "no link returned"
+                      )}
+                      {link.listingId ? ` (ID ${link.listingId})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 variant="outline"
@@ -659,11 +710,16 @@ export default function MarketplacePage() {
                   resetForm()
                 }}
               >
-                Cancel
+                {publishWarning ? "Close" : "Cancel"}
               </Button>
               <Button
                 onClick={handlePublish}
-                disabled={!listingTitle || !listingPrice || selectedPlatforms.length === 0}
+                disabled={
+                  !!publishWarning ||
+                  !listingTitle ||
+                  !listingPrice ||
+                  selectedPlatforms.length === 0
+                }
                 className="bg-amber-600 hover:bg-amber-700"
                 data-testid="publish-listing-btn"
               >

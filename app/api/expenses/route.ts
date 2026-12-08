@@ -233,7 +233,10 @@ export const PATCH = withRole("admin")(async (request, context) => {
         approver: approverId,
         approvalDate: toISODateString(),
       })
-      const expense = await getEstateRepository().expenses.update(numericId, updates as Partial<Expense>)
+      const expense = await getEstateRepository().expenses.update(
+        numericId,
+        updates as Partial<Expense>
+      )
       if (!expense) {
         return NextResponse.json({ error: "Expense not found" }, { status: 404 })
       }
@@ -294,7 +297,10 @@ export const PATCH = withRole("admin")(async (request, context) => {
       })
     }
 
-    const expense = await getEstateRepository().expenses.update(numericId, updates as Partial<Expense>)
+    const expense = await getEstateRepository().expenses.update(
+      numericId,
+      updates as Partial<Expense>
+    )
 
     if (!expense) {
       return NextResponse.json({ error: "Expense not found" }, { status: 404 })

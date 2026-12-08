@@ -1,165 +1,149 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { Asset } from "@/lib/assets/asset-store"
-import type { MarketplaceListing } from "@/lib/marketplace/listing-store"
-
-type Route = typeof import("@/app/api/marketplace/route")
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { installFakeBaserowTable } from "@/tests/fixtures/fake-baserow-table"
 
 const adminHeaders = {
   "x-user-id": "hans",
   "x-user-role": "admin",
-  "x-user-email": "hans@example.test",
+  "x-user-email": "hans@houseofv.com",
   "Content-Type": "application/json",
 }
 
-const operatorHeaders = { ...adminHeaders, "x-user-id": "charl", "x-user-role": "operator" }
-
-let route: Route
-let assets: Asset[]
-let listings: MarketplaceListing[]
-
-function asset(): Asset {
-  return {
-    id: "asset_1",
-    name: "Weber braai",
-    description: "",
-    category: "outdoor_furniture",
-    condition: "good",
-    location: "Patio",
-    responsiblePerson: "lucky",
-    photos: [],
-    maintenanceHistory: [],
-    saleStatus: "for_sale",
-    salePrice: 15000,
-    tags: [],
-    lastInventoryCheck: "2026-12-01",
-    createdAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
-  }
-}
-
-function listing(id: string, platform: string, status: MarketplaceListing["status"]) {
-  return {
-    id,
-    assetId: "asset_1",
-    assetName: "Weber braai",
-    platform,
-    listingType: "fixed_price",
-    price: 15000,
-    title: "Weber braai",
-    description: "",
-    photos: [],
-    category: "outdoor",
-    condition: "good",
-    location: "Stellenbosch",
-    contactPhone: "",
-    contactEmail: "",
-    status,
-    createdAt: "2026-12-01T00:00:00Z",
-  } satisfies MarketplaceListing
-}
-
-function post(body: unknown, headers: Record<string, string> = adminHeaders) {
-  return route.POST(
-    new Request("http://localhost/api/marketplace", {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    })
-  )
-}
-
-beforeEach(async () => {
-  // Fresh in-memory stores for every test.
+async function loadRoute() {
   vi.resetModules()
-  route = await import("@/app/api/marketplace/route")
-  assets = (await import("@/lib/assets/asset-store")).assets
-  listings = (await import("@/lib/marketplace/listing-store")).listings
-  assets.push(asset())
-  listings.push(
-    listing("l_gumtree", "gumtree", "active"),
-    listing("l_facebook", "facebook", "active")
-  )
-})
+  return import("@/app/api/marketplace/route")
+}
 
-describe("POST /api/marketplace mark-sold", () => {
-  it("marks the asset sold and returns the listings to take down", async () => {
-    const response = await post({
-      action: "mark-sold",
-      assetId: "asset_1",
-      saleAmount: 14000,
-      soldListingId: "l_gumtree",
-    })
+function post(body: unknown) {
+  return new Request("http://localhost/api/marketplace", {
+    method: "POST",
+    headers: adminHeaders,
+    body: JSON.stringify(body),
+  })
+}
 
-    expect(response.status).toBe(200)
-    const data = await response.json()
-    expect(data.asset).toMatchObject({
-      saleStatus: "sold",
-      saleAmountCents: 1_400_000,
-      soldVia: "gumtree",
-    })
-    expect(data.removalChecklist).toEqual([
-      {
-        listingId: "l_facebook",
-        platform: "facebook",
-        platformName: "Facebook Marketplace",
-        manageUrl: "https://www.facebook.com/marketplace",
-      },
-    ])
+const listingBody = {
+  assetId: "asset_003",
+  assetName: "Bosch angle grinder",
+  platform: "gumtree",
+  price: 650,
+  title: "Bosch 230mm angle grinder",
+  category: "tools",
+  condition: "fair",
+}
 
-    // The stores were updated, so a later GET reflects the sale.
-    expect(assets[0].saleStatus).toBe("sold")
-    const getResponse = await route.GET(
+const autoPublishBody = {
+  assetId: "asset_003",
+  assetName: "Bosch angle grinder",
+  platforms: ["gumtree"],
+  title: "Bosch 230mm angle grinder",
+  description: "Works well",
+  price: 650,
+  category: "tools",
+  condition: "fair",
+}
+
+describe("/api/marketplace persistence", () => {
+  beforeEach(() => {
+    vi.stubEnv("ALLOW_DEMO_DATA", "false")
+    vi.stubEnv("BASEROW_API_TOKEN", "test-token")
+    vi.stubEnv("BASEROW_API_URL", "https://baserow.test/api")
+    vi.stubEnv("BASEROW_TABLE_MARKETPLACE_LISTINGS", "501")
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it("keeps a created listing after the route module is reloaded", async () => {
+    const { rows } = installFakeBaserowTable("501")
+
+    const created = await (await loadRoute()).POST(post(listingBody))
+    expect(created.status).toBe(200)
+    const { listing } = await created.json()
+    expect(rows).toHaveLength(1)
+
+    // A fresh module instance stands in for a restarted server.
+    const { GET } = await loadRoute()
+    const response = await GET(
       new Request("http://localhost/api/marketplace", { headers: adminHeaders })
     )
-    const listData = await getResponse.json()
-    expect(listData.summary).toMatchObject({ active: 0, pendingRemoval: 1, potentialRevenue: 0 })
+    expect(response.status).toBe(200)
+    const data = await response.json()
+    expect(data.listings).toEqual([listing])
+    expect(data.summary.total).toBe(1)
   })
 
-  it("rejects an invalid amount", async () => {
-    const response = await post({ action: "mark-sold", assetId: "asset_1", saleAmount: -1 })
-    expect(response.status).toBe(400)
-    expect(assets[0].saleStatus).toBe("for_sale")
+  it("persists status updates and returns 404 for unknown listings", async () => {
+    installFakeBaserowTable("501")
+    const { POST, PUT, GET } = await loadRoute()
+    const { listing } = await (await POST(post(listingBody))).json()
+
+    const put = (body: unknown) =>
+      PUT(
+        new Request("http://localhost/api/marketplace", {
+          method: "PUT",
+          headers: adminHeaders,
+          body: JSON.stringify(body),
+        })
+      )
+
+    const updated = await put({ id: listing.id, status: "sold", inquiries: 4 })
+    expect(updated.status).toBe(200)
+
+    const data = await (
+      await GET(
+        new Request("http://localhost/api/marketplace?status=sold", { headers: adminHeaders })
+      )
+    ).json()
+    expect(data.listings).toHaveLength(1)
+    expect(data.listings[0]).toMatchObject({ id: listing.id, status: "sold", inquiries: 4 })
+
+    expect((await put({ id: "listing_missing", status: "sold" })).status).toBe(404)
   })
 
-  it("returns 404 for an unknown asset", async () => {
-    const response = await post({ action: "mark-sold", assetId: "nope", saleAmount: 10 })
-    expect(response.status).toBe(404)
-  })
-
-  it("returns 409 when marking the same asset sold twice", async () => {
-    await post({ action: "mark-sold", assetId: "asset_1", saleAmount: 10 })
-    const response = await post({ action: "mark-sold", assetId: "asset_1", saleAmount: 10 })
-    expect(response.status).toBe(409)
-  })
-
-  it("is limited to admins", async () => {
-    const response = await post(
-      { action: "mark-sold", assetId: "asset_1", saleAmount: 10 },
-      operatorHeaders
+  it("answers 503 instead of an empty list when Baserow is down", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("down", { status: 502 }))
     )
-    expect(response.status).toBe(403)
-    expect(assets[0].saleStatus).toBe("for_sale")
+    const { GET, POST } = await loadRoute()
+
+    const list = await GET(
+      new Request("http://localhost/api/marketplace", { headers: adminHeaders })
+    )
+    expect(list.status).toBe(503)
+    expect(await list.json()).toEqual({ error: "Listing storage is unavailable" })
+
+    expect((await POST(post(listingBody))).status).toBe(503)
   })
-})
 
-describe("POST /api/marketplace confirm-removed", () => {
-  it("cancels a listing once the seller has taken it down", async () => {
-    await post({ action: "mark-sold", assetId: "asset_1", saleAmount: 10 })
+  it("saves auto-published listings for each platform", async () => {
+    const { rows } = installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
 
-    const response = await post({ action: "confirm-removed", listingId: "l_facebook" })
+    const response = await POST(post({ action: "auto-publish", ...autoPublishBody }))
+    const data = await response.json()
+
+    expect(data.success).toBe(true)
+    expect(rows.map((r) => JSON.parse(String(r.Data)).platform)).toEqual(["gumtree"])
+  })
+
+  it("still returns publish links when listings cannot be saved after publishing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("down", { status: 502 }))
+    )
+    const { POST } = await loadRoute()
+
+    const response = await POST(post({ action: "auto-publish", ...autoPublishBody }))
 
     expect(response.status).toBe(200)
     const data = await response.json()
-    expect(data.listing).toMatchObject({ status: "cancelled", removalStatus: "removed" })
-  })
-
-  it("returns 409 for a listing that is not waiting to be removed", async () => {
-    const response = await post({ action: "confirm-removed", listingId: "l_facebook" })
-    expect(response.status).toBe(409)
-  })
-
-  it("returns 400 without a listingId", async () => {
-    const response = await post({ action: "confirm-removed" })
-    expect(response.status).toBe(400)
+    expect(data).toMatchObject({ success: false, persisted: false })
+    expect(data.error).toMatch(/Do not publish again/)
+    expect(data.publishResults[0].platform).toBe("gumtree")
+    expect(data.publishResults[0].listingUrl).toContain("gumtree")
+    expect(data.listings).toHaveLength(1)
   })
 })

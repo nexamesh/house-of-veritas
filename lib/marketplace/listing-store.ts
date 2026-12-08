@@ -1,3 +1,5 @@
+import { createRecordStoreResolver } from "@/lib/repositories/marketplace-repository"
+
 const DEMO_DATA_ENABLED = process.env.ALLOW_DEMO_DATA === "true"
 
 export const LISTING_STATUSES = [
@@ -95,6 +97,9 @@ export const DEMO_LISTINGS: MarketplaceListing[] = [
   },
 ]
 
-// In-memory listings store (in production, use MongoDB). Shared with the asset store
-// so that marking an asset as sold can close its listings.
-export const listings: MarketplaceListing[] = DEMO_DATA_ENABLED ? [...DEMO_LISTINGS] : []
+// Persisted in Baserow when BASEROW_TABLE_MARKETPLACE_LISTINGS is set; memory otherwise.
+export const getListingStore = createRecordStoreResolver<MarketplaceListing>({
+  collection: "marketplace_listings",
+  tableEnvVar: "BASEROW_TABLE_MARKETPLACE_LISTINGS",
+  seed: () => (DEMO_DATA_ENABLED ? DEMO_LISTINGS : []),
+})
