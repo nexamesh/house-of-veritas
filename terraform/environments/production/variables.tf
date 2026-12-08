@@ -177,13 +177,13 @@ variable "key_vault_name" {
 variable "terraform_key_vault_access_policy_object_id" {
   description = "Microsoft Entra object ID for the deploy principal granted Key Vault data-plane access"
   type        = string
-  default     = "593a093c-d4fd-4390-977b-a64abfc97606"
+  default     = "be4fb135-a8a4-41a1-b4d1-e13142ce0e7a" # nl-prod-hov-deploy SP (celladore-sub)
 }
 
 variable "key_vault_operator_object_ids" {
   description = "Microsoft Entra object IDs of operators granted Get/List/Set on Key Vault secrets. This vault uses access policies, so subscription Owner grants nothing without being listed here."
   type        = list(string)
-  default     = ["99b63adb-8f1a-4d7a-a98c-5bfe9c7fcd96"]
+  default     = ["3d499301-0d84-4637-ab87-3c5e1082dcbc"]
 }
 
 variable "key_vault_network_default_action" {
