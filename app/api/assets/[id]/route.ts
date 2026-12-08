@@ -121,8 +121,7 @@ export const PATCH = withRole(
         // In else branch, checkedOutBy is falsy and callerId is guaranteed to exist
         userInput = callerId
       }
-      const employeeId =
-        (await getEstateRepository().employees.resolveIdByAppId(userInput)) ?? undefined
+      const employeeId = (await getEstateRepository().employees.resolveIdByAppId(userInput)) ?? undefined
       if (!employeeId) {
         return NextResponse.json(
           { error: "Could not resolve checkout user to employee" },

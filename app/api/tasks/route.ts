@@ -18,9 +18,9 @@ function withTaskDataSource<T extends Record<string, unknown>>(data: T) {
           ? "Connected to Baserow"
           : dataSource === "postgres"
             ? "Connected to PostgreSQL"
-            : dataSource === "mongodb"
-              ? "Connected to Cosmos MongoDB"
-              : "Task datastore not configured",
+          : dataSource === "mongodb"
+            ? "Connected to Cosmos MongoDB"
+            : "Task datastore not configured",
     }
   )
 }
@@ -135,9 +135,7 @@ export const PATCH = withRole(
       return NextResponse.json({ error: "Task ID is required" }, { status: 400 })
     }
 
-    const existing = (await getEstateRepository().tasks.list({ status: undefined })).find(
-      (t) => t.id === id
-    )
+    const existing = (await getEstateRepository().tasks.list({ status: undefined })).find((t) => t.id === id)
     if (!existing) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 })
     }

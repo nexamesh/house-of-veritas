@@ -141,9 +141,7 @@ function formatIncidentForApi(incident: Incident & { reporterName?: string }) {
 async function loadIncidentsWithNames(incidents: Incident[]) {
   const result = []
   for (const i of incidents) {
-    const reporterName = i.reporter
-      ? (await getEstateRepository().employees.get(i.reporter))?.fullName
-      : undefined
+    const reporterName = i.reporter ? (await getEstateRepository().employees.get(i.reporter))?.fullName : undefined
     result.push(formatIncidentForApi({ ...i, reporterName }))
   }
   return result
@@ -241,8 +239,7 @@ export const POST = withRole(
     const now = new Date()
     // Use full ISO string with timezone (UTC) to preserve timezone context
     const dateTime = now.toISOString()
-    const reporterId =
-      (await getEstateRepository().employees.resolveIdByAppId(reporter || userId)) ?? undefined
+    const reporterId = (await getEstateRepository().employees.resolveIdByAppId(reporter || userId)) ?? undefined
 
     const useBaserow = getEstateRepository().incidents.isConfigured()
 

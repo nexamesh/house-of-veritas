@@ -40,18 +40,7 @@ export async function GET(request: Request) {
 export const POST = withRole("admin")(async (request: Request) => {
   try {
     const body = await request.json()
-    const {
-      name,
-      description,
-      type,
-      scopeKind,
-      parentId,
-      status,
-      startDate,
-      endDate,
-      budget,
-      members,
-    } = body
+    const { name, description, type, scopeKind, parentId, status, startDate, endDate, budget, members } = body
 
     const projectName = typeof name === "string" ? name.trim() : ""
     if (!projectName || !type) {
@@ -69,8 +58,7 @@ export const POST = withRole("admin")(async (request: Request) => {
     const project: Project = {
       id,
       name: projectName,
-      description:
-        typeof description === "string" && description.trim() ? description.trim() : undefined,
+      description: typeof description === "string" && description.trim() ? description.trim() : undefined,
       type: storedType,
       scopeKind: storedType === "major" ? scopeKind || "site" : undefined,
       parentId: storedType === "subproject" ? parentId : undefined,

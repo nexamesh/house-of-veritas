@@ -30,11 +30,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export const POST = withRole(
-  "admin",
-  "operator",
-  "employee"
-)(async (request, context) => {
+export const POST = withRole("admin", "operator", "employee")(async (request, context) => {
   const params = await context.params
   const projectId = params?.id
   if (!projectId) return NextResponse.json({ error: "Project ID required" }, { status: 400 })

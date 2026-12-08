@@ -16,65 +16,70 @@ const requestSchema = z.object({
   locale: z.enum(["en", "af"]).default("en"),
 })
 
-export const POST = withRole(
-  "admin",
-  "operator",
-  "employee",
-  "resident"
-)(async (request, context) => {
-  try {
-    const parsed = requestSchema.safeParse(await request.json())
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "A task description and a JPEG, PNG, or WebP photo are required." },
-        { status: 400 }
+export const POST = withRole("admin", "operator", "employee", "resident")(
+  async (request, context) => {
+    try {
+      const parsed = requestSchema.safeParse(await request.json())
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "A task description and a JPEG, PNG, or WebP photo are required." },
+          { status: 400 }
+        )
+      }
+
+      const taskAccess = await resolveTaskAccess(
+        parsed.data.taskId,
+        context.userId,
+        context.role
       )
-    }
+      if (taskAccess.status === 404) {
+        return NextResponse.json({ error: "Task not found." }, { status: 404 })
+      }
+      if (taskAccess.status === 403) {
+        return NextResponse.json(
+          { error: "You do not have access to this task." },
+          { status: 403 }
+        )
+      }
 
-    const taskAccess = await resolveTaskAccess(parsed.data.taskId, context.userId, context.role)
-    if (taskAccess.status === 404) {
-      return NextResponse.json({ error: "Task not found." }, { status: 404 })
-    }
-    if (taskAccess.status === 403) {
-      return NextResponse.json({ error: "You do not have access to this task." }, { status: 403 })
-    }
+      // Ground generation in curated house knowledge matching the reported
+      // symptom, so recurring issues get consistent, reviewed answers instead of
+      // being re-derived freeform. No match => ungrounded generation, as before.
+      const grounding = buildKnowledgeGrounding(
+        findKnowledge({
+          text: `${parsed.data.title} ${parsed.data.description}`,
+          locale: parsed.data.locale,
+        })
+      )
 
-    // Ground generation in curated house knowledge matching the reported
-    // symptom, so recurring issues get consistent, reviewed answers instead of
-    // being re-derived freeform. No match => ungrounded generation, as before.
-    const grounding = buildKnowledgeGrounding(
-      findKnowledge({
-        text: `${parsed.data.title} ${parsed.data.description}`,
-        locale: parsed.data.locale,
+      const draft = await generateTaskGuidanceWithSluice({
+        ...parsed.data,
+        knowledge: grounding ?? undefined,
       })
-    )
+      if (!draft) {
+        return NextResponse.json(
+          {
+            error:
+              "Visual guidance is unavailable because Sluice is not configured or reachable.",
+          },
+          { status: 503 }
+        )
+      }
 
-    const draft = await generateTaskGuidanceWithSluice({
-      ...parsed.data,
-      knowledge: grounding ?? undefined,
-    })
-    if (!draft) {
-      return NextResponse.json(
-        {
-          error: "Visual guidance is unavailable because Sluice is not configured or reachable.",
+      return NextResponse.json({
+        data: { draft },
+        summary: {
+          aiPowered: true,
+          requiresHumanReview: true,
+          groundedInKnowledge: grounding !== null,
+          knowledgeRefs: grounding?.refs ?? [],
         },
-        { status: 503 }
-      )
+      })
+    } catch (error) {
+      logger.error("Failed to analyze task photo for guidance", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return NextResponse.json({ error: "Failed to analyze the task photo." }, { status: 500 })
     }
-
-    return NextResponse.json({
-      data: { draft },
-      summary: {
-        aiPowered: true,
-        requiresHumanReview: true,
-        groundedInKnowledge: grounding !== null,
-        knowledgeRefs: grounding?.refs ?? [],
-      },
-    })
-  } catch (error) {
-    logger.error("Failed to analyze task photo for guidance", {
-      error: error instanceof Error ? error.message : String(error),
-    })
-    return NextResponse.json({ error: "Failed to analyze the task photo." }, { status: 500 })
   }
-})
+)
