@@ -4,7 +4,11 @@ import {
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
 import { withAuth, withRole } from "@/lib/auth/rbac"
-import { buildListingPack, LISTING_PACK_PLATFORMS } from "@/lib/services/listing-pack"
+import {
+  buildListingPack,
+  LISTING_PACK_MAX_PHOTOS,
+  LISTING_PACK_PLATFORMS,
+} from "@/lib/services/listing-pack"
 import { z } from "zod"
 import { logger } from "@/lib/logger"
 import { MarketplaceStoreError } from "@/lib/repositories/marketplace-repository"
@@ -131,7 +135,7 @@ const listingPackSchema = z.object({
   condition: z.string().trim().max(60).optional(),
   location: z.string().trim().max(100).optional(),
   province: z.string().trim().max(60).optional(),
-  photos: z.array(z.string().max(2048)).max(50).default([]),
+  photos: z.array(z.string().max(2048)).max(LISTING_PACK_MAX_PHOTOS).default([]),
   negotiable: z.boolean().optional(),
   platforms: z
     .array(z.enum(LISTING_PACK_PLATFORMS))

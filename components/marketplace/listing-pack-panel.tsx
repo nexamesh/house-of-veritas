@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, CheckCircle, Copy, ExternalLink, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { apiFetch } from "@/lib/api-client"
+import { ApiError, apiFetch } from "@/lib/api-client"
 import { logger } from "@/lib/logger"
+import { LISTING_PACK_MAX_PHOTOS } from "@/lib/services/listing-pack"
 import type { ListingPack, PlatformListingPack } from "@/lib/services/listing-pack"
 
 interface ListingPackPanelProps {
@@ -14,6 +15,42 @@ interface ListingPackPanelProps {
   price: string
   condition?: string
   photos?: string[]
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  title: "Title",
+  description: "Description",
+  price: "Price",
+  condition: "Condition",
+  location: "Location",
+  province: "Province",
+  photos: "Photos",
+  negotiable: "Negotiable",
+  platforms: "Platforms",
+}
+
+function isValidationIssue(value: unknown): value is { path: string; message: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { path?: unknown }).path === "string" &&
+    typeof (value as { message?: unknown }).message === "string"
+  )
+}
+
+/** Name the fields the server rejected; fall back to a generic message otherwise. */
+export function describeBuildError(err: unknown): string {
+  if (err instanceof ApiError && err.status === 400) {
+    const issues = (err.body as { issues?: unknown } | undefined)?.issues
+    if (Array.isArray(issues)) {
+      const lines = issues.filter(isValidationIssue).map((issue) => {
+        const field = issue.path.split(".")[0] ?? ""
+        return `${FIELD_LABELS[field] ?? "Listing"}: ${issue.message}`
+      })
+      if (lines.length > 0) return `Could not build the listing pack. ${lines.join(". ")}`
+    }
+  }
+  return "Could not build the listing pack. Please try again."
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -110,6 +147,10 @@ export function ListingPackPanel({
   // A pack is only valid for the inputs it was built from. When any input
   // changes, drop the old pack and ignore any response still in flight, so a
   // copy button never hands out an outdated title, price or description.
+  // The API takes at most LISTING_PACK_MAX_PHOTOS; platforms use far fewer, so send the first ones.
+  const sentPhotos = (photos ?? []).slice(0, LISTING_PACK_MAX_PHOTOS)
+  const photosLeftOut = (photos?.length ?? 0) - sentPhotos.length
+
   const inputsKey = JSON.stringify([title, description, price, condition, photos])
   const requestKey = useRef(inputsKey)
   useEffect(() => {
@@ -132,7 +173,7 @@ export function ListingPackPanel({
           description,
           price: priceValue,
           condition: condition || undefined,
-          photos: photos ?? [],
+          photos: sentPhotos,
         },
         label: "ListingPack",
       })
@@ -143,7 +184,7 @@ export function ListingPackPanel({
       logger.error("Failed to build listing pack", {
         error: err instanceof Error ? err.message : String(err),
       })
-      setError("Could not build the listing pack. Check the title and price.")
+      setError(describeBuildError(err))
     } finally {
       if (requestKey.current === builtFor) setLoading(false)
     }
@@ -167,6 +208,11 @@ export function ListingPackPanel({
       {error && <p className="text-sm text-red-400">{error}</p>}
       {pack && (
         <div className="space-y-2">
+          {photosLeftOut > 0 && (
+            <p className="text-xs text-yellow-400" data-testid="listing-pack-photos-left-out">
+              Only the first {LISTING_PACK_MAX_PHOTOS} photos were used; {photosLeftOut} left out.
+            </p>
+          )}
           {pack.rejectedPhotos.length > 0 && (
             <p className="text-xs text-yellow-400">
               {pack.rejectedPhotos.length} photo link
