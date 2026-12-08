@@ -1,7 +1,5 @@
-# Backend configuration for Terraform state
-# Use this file with: terraform init -backend-config="backend.hcl"
-
-resource_group_name  = "hov-shared-tfstate-rg"
-storage_account_name = "hovsharedtfstatesa"
+subscription_id      = "9703d718-09b0-42ce-8e80-5534ba074514"
+resource_group_name  = "nl-prod-hov-tfstate-rg"
+storage_account_name = "nlprodhovtfstate"
 container_name       = "tfstate"
-key                  = "production-canonical.terraform.tfstate"
+key                  = "production-celladore.terraform.tfstate"
