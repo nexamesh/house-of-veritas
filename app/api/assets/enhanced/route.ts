@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/auth/rbac"
 import { ASSET_CATEGORIES, type AssetCategory } from "@/lib/constants/asset-categories"
+import { logger } from "@/lib/logger"
+import {
+  createRecordStoreResolver,
+  MarketplaceStoreError,
+} from "@/lib/repositories/marketplace-repository"
 
 export { ASSET_CATEGORIES, type AssetCategory }
 
@@ -194,11 +199,33 @@ const DEMO_ASSETS: Asset[] = [
   },
 ]
 
-// In-memory asset store (in production, use MongoDB)
-let assets: Asset[] = DEMO_DATA_ENABLED ? [...DEMO_ASSETS] : []
+// Persisted in Baserow when BASEROW_TABLE_SALE_ASSETS is set; memory otherwise.
+// This is a separate table from BASEROW_TABLE_ASSETS (the check-out register),
+// whose row shape is different.
+const getAssetStore = createRecordStoreResolver<Asset>({
+  collection: "sale_assets",
+  tableEnvVar: "BASEROW_TABLE_SALE_ASSETS",
+  seed: () => (DEMO_DATA_ENABLED ? DEMO_ASSETS : []),
+})
+
+function handleStoreError(error: unknown, message: string) {
+  if (error instanceof MarketplaceStoreError) {
+    return NextResponse.json({ error: "Asset storage is unavailable" }, { status: 503 })
+  }
+  logger.error(message, { error: error instanceof Error ? error.message : String(error) })
+  return NextResponse.json({ error: message }, { status: 500 })
+}
 
 // GET - List assets with filters
 export const GET = withAuth(async (request) => {
+  try {
+    return await listAssets(request)
+  } catch (error: unknown) {
+    return handleStoreError(error, "Failed to load assets")
+  }
+})
+
+async function listAssets(request: Request) {
   const { searchParams } = new URL(request.url)
   const category = searchParams.get("category") as AssetCategory | null
   const condition = searchParams.get("condition") as AssetCondition | null
@@ -206,7 +233,7 @@ export const GET = withAuth(async (request) => {
   const responsible = searchParams.get("responsible")
   const search = searchParams.get("search")
 
-  let filteredAssets = [...assets]
+  let filteredAssets = await getAssetStore().list()
 
   if (category) {
     filteredAssets = filteredAssets.filter((a) => a.category === category)
@@ -257,7 +284,7 @@ export const GET = withAuth(async (request) => {
     categories: ASSET_CATEGORIES,
     storageOptions,
   })
-})
+}
 
 // POST - Create new asset
 export const POST = withAuth(async (request) => {
@@ -320,14 +347,14 @@ export const POST = withAuth(async (request) => {
       updatedAt: new Date().toISOString(),
     }
 
-    assets.push(newAsset)
+    await getAssetStore().create(newAsset)
 
     return NextResponse.json({
       success: true,
       asset: newAsset,
     })
-  } catch (error) {
-    return NextResponse.json({ error: "Failed to create asset" }, { status: 500 })
+  } catch (error: unknown) {
+    return handleStoreError(error, "Failed to create asset")
   }
 })
 
@@ -341,28 +368,32 @@ export const PUT = withAuth(async (request) => {
       return NextResponse.json({ error: "Asset ID required" }, { status: 400 })
     }
 
-    const index = assets.findIndex((a) => a.id === id)
-    if (index === -1) {
+    const store = getAssetStore()
+    const existing = await store.get(id)
+    if (!existing) {
       return NextResponse.json({ error: "Asset not found" }, { status: 404 })
     }
 
     // Update responsible person if category changed
-    if (updates.category && updates.category !== assets[index].category) {
+    if (updates.category && updates.category !== existing.category) {
       updates.responsiblePerson = ASSET_CATEGORIES[updates.category as AssetCategory]?.responsible
     }
 
-    assets[index] = {
-      ...assets[index],
+    const updated = await store.update({
+      ...existing,
       ...updates,
       updatedAt: new Date().toISOString(),
+    })
+    if (!updated) {
+      return NextResponse.json({ error: "Asset not found" }, { status: 404 })
     }
 
     return NextResponse.json({
       success: true,
-      asset: assets[index],
+      asset: updated,
     })
-  } catch (error) {
-    return NextResponse.json({ error: "Failed to update asset" }, { status: 500 })
+  } catch (error: unknown) {
+    return handleStoreError(error, "Failed to update asset")
   }
 })
 
@@ -375,15 +406,17 @@ export const DELETE = withAuth(async (request) => {
     return NextResponse.json({ error: "Asset ID required" }, { status: 400 })
   }
 
-  const index = assets.findIndex((a) => a.id === id)
-  if (index === -1) {
-    return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+  try {
+    const removed = await getAssetStore().remove(id)
+    if (!removed) {
+      return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+    }
+
+    return NextResponse.json({
+      success: true,
+      deleted: id,
+    })
+  } catch (error: unknown) {
+    return handleStoreError(error, "Failed to delete asset")
   }
-
-  const deleted = assets.splice(index, 1)[0]
-
-  return NextResponse.json({
-    success: true,
-    deleted: deleted.id,
-  })
 })
