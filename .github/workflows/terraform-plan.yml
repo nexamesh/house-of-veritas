@@ -219,4 +219,5 @@ jobs:
               --only-show-errors >/dev/null && exit 0
             sleep 3
           done
-          echo "::warning::Could not remove runner IP from the state account firewall"
+          echo "::error::Could not remove runner IP ${{ steps.runner-ip.outputs.ip }} from state account $TF_STATE_STORAGE_ACCOUNT; remove it manually"
+          exit 1
