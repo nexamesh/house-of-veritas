@@ -4,4 +4,4 @@
 resource_group_name  = "nl-prod-hov-tfstate-rg"
 storage_account_name = "nlprodhovtfstate"
 container_name       = "tfstate"
-key                  = "production-canonical.terraform.tfstate"
+key                  = "production-celladore.terraform.tfstate"
