@@ -89,7 +89,7 @@ class DeploymentChecker:
         self.subscription_id = os.environ.get("AZURE_SUBSCRIPTION_ID", "")
         self.location = os.environ.get("AZURE_LOCATION", "southafricanorth")
         self.env = os.environ.get("AZURE_ENV", "prod")
-        self.name_prefix = os.environ.get("AZURE_NAME_PREFIX", "nex")
+        self.name_prefix = os.environ.get("AZURE_NAME_PREFIX", "nl")
         # Fallback derives from name_prefix/env so an override of either without an
         # explicit AZURE_RESOURCE_GROUP can't silently point the checker at the wrong RG.
         self.resource_group = os.environ.get(

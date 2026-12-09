@@ -25,18 +25,18 @@ output "app_database_name" {
 
 output "connection_string_docuseal" {
   description = "Connection string for DocuSeal database"
-  value       = "postgresql://${var.admin_username}:${var.admin_password}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.docuseal.name}?sslmode=require"
+  value       = "postgresql://${urlencode(var.admin_username)}:${urlencode(var.admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.docuseal.name}?sslmode=require"
   sensitive   = true
 }
 
 output "connection_string_baserow" {
   description = "Connection string for Baserow database"
-  value       = "postgresql://${var.admin_username}:${var.admin_password}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.baserow.name}?sslmode=require"
+  value       = "postgresql://${urlencode(var.admin_username)}:${urlencode(var.admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.baserow.name}?sslmode=require"
   sensitive   = true
 }
 
 output "connection_string_app" {
   description = "Connection string for the House of Veritas application database"
-  value       = "postgresql://${var.admin_username}:${var.admin_password}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.app.name}?sslmode=require"
+  value       = "postgresql://${urlencode(var.admin_username)}:${urlencode(var.admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.app.name}?sslmode=require"
   sensitive   = true
 }

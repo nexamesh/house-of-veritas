@@ -15,7 +15,7 @@ Rules for Terraform and Azure infrastructure in HouseOfVeritas.
 ## Azure Resources
 
 - All resources must be tagged with `environment` and `project`
-- Resource names follow convention: `nl-prod-hov-{type}-san`
+- Resource names follow convention: `nl-prod-hov-{type}` (no region suffix; region is South Africa North)
 - TLS 1.2 minimum on all services
 - Storage accounts use deny-by-default network ACLs
 - Database must be in a private subnet with no public access
