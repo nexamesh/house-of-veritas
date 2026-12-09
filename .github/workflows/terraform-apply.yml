@@ -22,6 +22,8 @@ permissions:
 
 env:
   WORKING_DIR: "./terraform/environments/production"
+  # Passed via env so the JSON list keeps its quotes (shell would strip them in -var).
+  TF_VAR_key_vault_operator_object_ids: ${{ vars.HOV_KEY_VAULT_OPERATOR_OBJECT_IDS || '[]' }}
 
 jobs:
   terraform-apply:
@@ -124,7 +126,6 @@ jobs:
             -var="ssl_certificate_data=${{ secrets.SSL_CERTIFICATE_DATA }}" \
             -var="ssl_certificate_password=${{ secrets.SSL_CERTIFICATE_PASSWORD }}" \
             -var="deployer_ip=${{ steps.runner-ip.outputs.ip }}" \
-            -var="key_vault_operator_object_ids=${{ vars.HOV_KEY_VAULT_OPERATOR_OBJECT_IDS || '[]' }}" \
             -out=tfplan
 
       - name: Terraform Apply
