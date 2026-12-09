@@ -175,15 +175,17 @@ variable "key_vault_name" {
 }
 
 variable "terraform_key_vault_access_policy_object_id" {
-  description = "Microsoft Entra object ID for the deploy principal granted Key Vault data-plane access"
+  description = "Microsoft Entra object ID for the deploy principal granted Key Vault data-plane access (nl-prod-hov-deploy in celladore-sub)"
   type        = string
-  default     = "593a093c-d4fd-4390-977b-a64abfc97606"
+  default     = "be4fb135-a8a4-41a1-b4d1-e13142ce0e7a"
 }
 
 variable "key_vault_operator_object_ids" {
   description = "Microsoft Entra object IDs of operators granted Get/List/Set on Key Vault secrets. This vault uses access policies, so subscription Owner grants nothing without being listed here."
   type        = list(string)
-  default     = ["99b63adb-8f1a-4d7a-a98c-5bfe9c7fcd96"]
+  # Supplied per environment (CI: HOV_KEY_VAULT_OPERATOR_OBJECT_IDS) because object
+  # IDs differ per tenant. The previous default belonged to the old tenant.
+  default = []
 }
 
 variable "key_vault_network_default_action" {
@@ -279,7 +281,7 @@ variable "enable_cosmos_mongo" {
 variable "enable_database" {
   description = "Whether to provision PostgreSQL Flexible Server resources"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_operational_services" {
@@ -555,9 +557,9 @@ variable "domain_name" {
   default     = "nexamesh.ai"
 }
 variable "custom_domain" {
-  description = "Canonical custom hostname bound to the HOV web app. DNS is owned by neuralliquid-org."
+  description = "Custom hostname bound to the HOV web app. Empty binds none. Set it only once DNS for the hostname points at this app, or the binding fails domain verification."
   type        = string
-  default     = "hov.neuralliquid.ai"
+  default     = ""
 }
 
 # -----------------------------------------------------------------------------
