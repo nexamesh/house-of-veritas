@@ -132,6 +132,17 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: terraform apply -auto-approve tfplan
 
+      # The OIDC client assertion from the first login expires after a few
+      # minutes, so after a long apply az CLI calls (secret reconcile and the
+      # state-firewall cleanup) fail with AADSTS700024.
+      - name: Azure Login (OIDC, refresh after apply)
+        if: always()
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.HOV_TF_CLIENT_ID }}
+          tenant-id: ${{ vars.HOV_TF_TENANT_ID }}
+          subscription-id: ${{ vars.HOV_TF_SUBSCRIPTION_ID }}
+
       # Runs after apply so a first apply into an empty subscription has a Key
       # Vault to write to. The app reads the secret through a Key Vault
       # reference, refreshed below.
