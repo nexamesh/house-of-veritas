@@ -16,6 +16,7 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
   pull-requests: write
 
 env:
@@ -49,18 +50,53 @@ jobs:
           fi
           terraform version
 
-      - name: Azure Login
+      - name: Azure Login (OIDC)
         uses: azure/login@v3
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.HOV_TF_CLIENT_ID }}
+          tenant-id: ${{ vars.HOV_TF_TENANT_ID }}
+          subscription-id: ${{ vars.HOV_TF_SUBSCRIPTION_ID }}
 
-      - name: Set Terraform ARM credentials
+      - name: Set Terraform ARM credentials (OIDC)
         run: |
-          CREDS='${{ secrets.AZURE_CREDENTIALS }}'
-          echo "ARM_CLIENT_ID=$(echo $CREDS | jq -r .clientId)" >> $GITHUB_ENV
-          echo "ARM_CLIENT_SECRET=$(echo $CREDS | jq -r .clientSecret)" >> $GITHUB_ENV
-          echo "ARM_TENANT_ID=$(echo $CREDS | jq -r .tenantId)" >> $GITHUB_ENV
-          echo "ARM_SUBSCRIPTION_ID=$(echo $CREDS | jq -r .subscriptionId)" >> $GITHUB_ENV
+          {
+            echo "ARM_USE_OIDC=true"
+            echo "ARM_USE_AZUREAD=true"
+            echo "ARM_CLIENT_ID=${{ vars.HOV_TF_CLIENT_ID }}"
+            echo "ARM_TENANT_ID=${{ vars.HOV_TF_TENANT_ID }}"
+            echo "ARM_SUBSCRIPTION_ID=${{ vars.HOV_TF_SUBSCRIPTION_ID }}"
+          } >> "$GITHUB_ENV"
+
+      # The state account denies public access by default. Open it to this
+      # runner only for the duration of the job; the step at the end closes it.
+      - name: Allow this runner on the Terraform state account
+        id: runner-ip
+        env:
+          TF_STATE_RESOURCE_GROUP: ${{ secrets.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ secrets.TF_STATE_STORAGE_ACCOUNT }}
+          TF_STATE_CONTAINER: ${{ secrets.TF_STATE_CONTAINER }}
+        run: |
+          set -euo pipefail
+          ip=$(curl -fsS --retry 3 --max-time 10 https://api.ipify.org)
+          [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+          az storage account network-rule add \
+            --account-name "$TF_STATE_STORAGE_ACCOUNT" \
+            --resource-group "$TF_STATE_RESOURCE_GROUP" \
+            --ip-address "$ip" \
+            --only-show-errors >/dev/null
+          for _ in $(seq 1 12); do
+            if az storage container exists \
+              --account-name "$TF_STATE_STORAGE_ACCOUNT" \
+              --name "$TF_STATE_CONTAINER" \
+              --auth-mode login \
+              --only-show-errors -o json 2>/dev/null | jq -e '.exists == true' >/dev/null; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Terraform state account is still unreachable from this runner"
+          exit 1
 
       - name: Terraform Init
         working-directory: ${{ env.WORKING_DIR }}
@@ -103,6 +139,8 @@ jobs:
             -var="smtp_password=$SMTP_PASSWORD" \
             -var="ssl_certificate_data=$SSL_CERTIFICATE_DATA" \
             -var="ssl_certificate_password=$SSL_CERTIFICATE_PASSWORD" \
+            -var="deployer_ip=${{ steps.runner-ip.outputs.ip }}" \
+            -var="key_vault_operator_object_ids=${{ vars.HOV_KEY_VAULT_OPERATOR_OBJECT_IDS || '[]' }}" \
             -out=tfplan \
             -no-color
         continue-on-error: true
@@ -165,3 +203,19 @@ jobs:
                 body: output
               });
             }
+
+      - name: Remove this runner from the Terraform state account
+        if: always() && steps.runner-ip.outputs.ip != ''
+        env:
+          TF_STATE_RESOURCE_GROUP: ${{ secrets.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ secrets.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          for _ in $(seq 1 5); do
+            az storage account network-rule remove \
+              --account-name "$TF_STATE_STORAGE_ACCOUNT" \
+              --resource-group "$TF_STATE_RESOURCE_GROUP" \
+              --ip-address "${{ steps.runner-ip.outputs.ip }}" \
+              --only-show-errors >/dev/null && exit 0
+            sleep 3
+          done
+          echo "::warning::Could not remove runner IP from the state account firewall"

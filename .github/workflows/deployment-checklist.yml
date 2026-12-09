@@ -23,7 +23,7 @@ permissions:
   issues: write
 
 env:
-  AZURE_RESOURCE_GROUP: "nex-prod-hov-rg"
+  AZURE_RESOURCE_GROUP: "nl-prod-hov-rg"
   AZURE_LOCATION: "southafricanorth"
   AZURE_ENV: "prod"
   AZURE_NAME_PREFIX: "nex"

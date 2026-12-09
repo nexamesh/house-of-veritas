@@ -31,7 +31,7 @@ permissions:
   id-token: write
 
 env:
-  AZURE_RESOURCE_GROUP: "nex-prod-hov-rg"
+  AZURE_RESOURCE_GROUP: "nl-prod-hov-rg"
   AZURE_ENV: "prod"
 
 jobs:
@@ -185,12 +185,12 @@ jobs:
       - name: Deploy to Azure App Service
         uses: azure/webapps-deploy@v3
         with:
-          app-name: ${{ vars.WEBAPP_NAME || 'nex-prod-hov-app' }}
+          app-name: ${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}
           package: deploy.zip
 
       - name: Verify Exact Web App Deployment
         run: |
-          HEALTH_URL="https://${{ vars.WEBAPP_NAME || 'nex-prod-hov-app' }}.azurewebsites.net/api/health"
+          HEALTH_URL="https://${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}.azurewebsites.net/api/health"
           node scripts/verify-deployment-build.mjs \
             --url "$HEALTH_URL" \
             --expected "${{ github.sha }}"
@@ -231,7 +231,7 @@ jobs:
         id: run-probes
         continue-on-error: true
         env:
-          BASE_URL: "https://${{ vars.WEBAPP_NAME || 'nex-prod-hov-app' }}.azurewebsites.net"
+          BASE_URL: "https://${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}.azurewebsites.net"
           POST_DEPLOY_PROBE: "true"
           POST_DEPLOY_ADMIN_SESSION: ${{ secrets.POST_DEPLOY_ADMIN_SESSION }}
           POST_DEPLOY_ADMIN_SESSION_COOKIE_NAME: ${{ vars.POST_DEPLOY_ADMIN_SESSION_COOKIE_NAME || '__Secure-authjs.session-token' }}
