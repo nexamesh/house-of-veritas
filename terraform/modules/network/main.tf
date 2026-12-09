@@ -200,6 +200,20 @@ resource "azurerm_network_security_group" "database" {
     destination_address_prefix = "*"
   }
 
+  # The web app reaches Postgres through VNet integration on the App Service
+  # subnet; without this rule DenyAllInbound drops it and /api/health times out.
+  security_rule {
+    name                       = "AllowAppService"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "5432"
+    source_address_prefix      = var.app_service_subnet_prefix
+    destination_address_prefix = "*"
+  }
+
   security_rule {
     name                       = "DenyAllInbound"
     priority                   = 4096
