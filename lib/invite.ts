@@ -295,7 +295,12 @@ export async function sendInvite(
     // The old /onboarding/invite?token= page was never built and 404'd.
     const link = `${baseUrl}/?login=true`
     const title = "House of Veritas – You're invited"
-    const message = `Welcome! Sign in with this email address to get started: ${link}`
+    // Sign-in matches oidcEmail before email, so name that address, not the delivery one.
+    // Stated in full so it still makes sense when read as an SMS.
+    const signInEmail = user.oidcEmail ?? user.email
+    const message = signInEmail
+      ? `Welcome to House of Veritas! Sign in with the email address ${signInEmail} to get started: ${link}`
+      : `Welcome to House of Veritas! Sign in to get started: ${link}`
 
     const channels: ("email" | "sms" | "in_app")[] = ["in_app"]
     if (user.email) channels.unshift("email")
