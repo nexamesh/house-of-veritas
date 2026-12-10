@@ -114,6 +114,11 @@ export function markPosted(
   if (listing.status === "sold" || listing.removalStatus || listing.itemSoldAt) {
     return { ok: false, status: 409, error: "This item is already sold" }
   }
+  // Only an ad that was never posted can be posted. A failed, expired or cancelled
+  // listing must not be silently revived to "active".
+  if (listing.status !== "draft" && listing.status !== "pending") {
+    return { ok: false, status: 409, error: "This listing can't be marked as posted" }
+  }
   return {
     ok: true,
     value: {
@@ -132,6 +137,9 @@ export function confirmUpdated(
   now: string
 ): ManagerResult<MarketplaceListing> {
   if (!listing) return { ok: false, status: 404, error: "Listing not found" }
+  if (listing.status === "sold" || listing.removalStatus || listing.itemSoldAt) {
+    return { ok: false, status: 409, error: "This item is already sold" }
+  }
   return { ok: true, value: { ...listing, needsUpdate: false, updatedAt: now } }
 }
 

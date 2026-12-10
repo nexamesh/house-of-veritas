@@ -3,6 +3,7 @@
 import { ApiError, apiFetch } from "@/lib/api-client"
 import { logger } from "@/lib/logger"
 import type { MarketplaceListing } from "@/lib/marketplace/listing-store"
+import { legacyPlatformName } from "@/lib/marketplace/platform-names"
 import { useCallback, useEffect, useState } from "react"
 
 export interface Platform {
@@ -44,7 +45,10 @@ export function useListings(enabled: boolean) {
     if (enabled) void load()
   }, [enabled, load])
 
-  const platformName = useCallback((id: string) => platforms[id]?.name ?? id, [platforms])
+  const platformName = useCallback(
+    (id: string) => platforms[id]?.name ?? legacyPlatformName(id) ?? id,
+    [platforms]
+  )
 
   return { listings, platforms, platformName, loading, loadFailed, reload: load }
 }

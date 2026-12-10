@@ -98,6 +98,20 @@ describe("markPosted", () => {
     expect(markPosted(undefined, undefined, NOW)).toMatchObject({ status: 404 })
   })
 
+  it.each(["active", "expired", "cancelled"] as const)("won't revive a %s listing", (status) => {
+    expect(markPosted(listing({ status }), undefined, NOW)).toMatchObject({
+      ok: false,
+      status: 409,
+    })
+  })
+
+  it("rejects confirm-updated on a sold listing", () => {
+    expect(confirmUpdated(listing({ status: "sold" }), NOW)).toMatchObject({
+      ok: false,
+      status: 409,
+    })
+  })
+
   it("only accepts https links", () => {
     expect(
       markPostedSchema.safeParse({ listingId: "l1", listingUrl: "javascript:alert(1)" }).success
