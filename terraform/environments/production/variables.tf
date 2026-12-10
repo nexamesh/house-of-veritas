@@ -716,6 +716,13 @@ variable "ci_allowed_ip_ranges" {
   type        = list(string)
   default     = []
 }
+
+variable "storage_operator_ip_addresses" {
+  description = "Persistent public IPs of human operators allowed through the app storage firewall. Unlike deployer_ip these are not cleared after apply, so a manually added operator rule is not removed as drift."
+  type        = list(string)
+  default     = []
+}
+
 variable "mystira_oidc_client_secret_key_vault_secret_name" {
   description = "Name of the HOV Key Vault secret containing the Mystira OIDC client secret. When set, the web app receives a Key Vault reference instead of a plaintext secret."
   type        = string

@@ -24,6 +24,7 @@ env:
   WORKING_DIR: "./terraform/environments/production"
   # Passed via env so the JSON list keeps its quotes (shell would strip them in -var).
   TF_VAR_key_vault_operator_object_ids: ${{ vars.HOV_KEY_VAULT_OPERATOR_OBJECT_IDS || '[]' }}
+  TF_VAR_storage_operator_ip_addresses: ${{ vars.HOV_STORAGE_OPERATOR_IPS || '[]' }}
 
 jobs:
   terraform-apply:
