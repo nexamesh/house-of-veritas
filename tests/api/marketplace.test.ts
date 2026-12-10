@@ -88,18 +88,28 @@ describe("/api/marketplace persistence", () => {
         })
       )
 
-    const updated = await put({ id: listing.id, status: "sold", inquiries: 4 })
+    expect((await put({ id: listing.id, status: "sold", inquiries: 4 })).status).toBe(400)
+    expect((await put({ id: listing.id, listingUrl: "javascript:alert(1)" })).status).toBe(400)
+
+    const updated = await put({
+      id: listing.id,
+      inquiries: 4,
+      listingUrl: "https://www.gumtree.co.za/a/1",
+    })
     expect(updated.status).toBe(200)
 
     const data = await (
-      await GET(
-        new Request("http://localhost/api/marketplace?status=sold", { headers: adminHeaders })
-      )
+      await GET(new Request("http://localhost/api/marketplace", { headers: adminHeaders }))
     ).json()
     expect(data.listings).toHaveLength(1)
-    expect(data.listings[0]).toMatchObject({ id: listing.id, status: "sold", inquiries: 4 })
+    expect(data.listings[0]).toMatchObject({
+      id: listing.id,
+      status: "draft",
+      inquiries: 4,
+      listingUrl: "https://www.gumtree.co.za/a/1",
+    })
 
-    expect((await put({ id: "listing_missing", status: "sold" })).status).toBe(404)
+    expect((await put({ id: "listing_missing", inquiries: 1 })).status).toBe(404)
   })
 
   it("answers 503 instead of an empty list when Baserow is down", async () => {

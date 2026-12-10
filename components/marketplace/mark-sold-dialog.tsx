@@ -18,7 +18,8 @@ import { ApiError, apiFetch } from "@/lib/api-client"
 import { toISODateString } from "@/lib/utils"
 
 export interface MarkSoldTarget {
-  listingId: string
+  /** Omitted when nothing is live, so the sale is recorded as private. */
+  listingId?: string
   assetId: string
   assetName: string
   platformName: string
@@ -57,8 +58,8 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
     if (!target) return
     setAmount(String(target.askingPrice))
     setSoldOn(toISODateString())
-    setSoldPrivately(false)
-    setSoldListingId(target.listingId)
+    setSoldPrivately(!target.listingId)
+    setSoldListingId(target.listingId ?? "")
     setError(null)
     setRemovalChecklist(null)
   }, [target])
@@ -80,7 +81,7 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
           action: "mark-sold",
           assetId: target.assetId,
           // A private sale omits the listing, so every live listing goes on the removal list.
-          soldListingId: soldPrivately ? undefined : soldListingId || target.listingId,
+          soldListingId: soldPrivately ? undefined : soldListingId || target.listingId || undefined,
           saleAmount,
           soldAt: soldOn,
         },

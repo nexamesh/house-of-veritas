@@ -28,6 +28,18 @@ import {
   type PastSale,
 } from "@/lib/marketplace/pricing"
 import { applySale, confirmRemoval, markSoldInputSchema } from "@/lib/marketplace/sale"
+import {
+  addEnquiry,
+  addEnquirySchema,
+  httpsUrl,
+  applyItemEdit,
+  confirmUpdated,
+  editItemSchema,
+  markPosted,
+  markPostedSchema,
+  updateEnquirySchema,
+  updateEnquiryStatus,
+} from "@/lib/marketplace/listing-manager"
 
 // Initialize marketplace service with environment configs
 const marketplaceConfigs = [
@@ -52,10 +64,6 @@ const marketplaceConfigs = [
     settings: {
       pageId: process.env.FACEBOOK_PAGE_ID,
     },
-  },
-  {
-    platform: "olx",
-    enabled: true,
   },
   {
     platform: "bidorbuy",
@@ -101,12 +109,13 @@ const MARKETPLACE_PLATFORMS = {
     hasApi: true,
     configured: !!process.env.FACEBOOK_ACCESS_TOKEN,
   },
-  olx: {
-    name: "OLX",
-    url: "https://www.olx.co.za",
-    postUrl: "https://www.olx.co.za/post",
-    icon: "🟡",
-    categories: ["vehicles", "electronics", "furniture"],
+  // No seller API. The seller posts the ad by hand.
+  junkmail: {
+    name: "Junk Mail",
+    url: "https://www.junkmail.co.za",
+    postUrl: "https://www.junkmail.co.za",
+    icon: "🟠",
+    categories: ["all"],
     hasApi: false,
   },
   bidorbuy: {
@@ -208,9 +217,16 @@ function storeUnavailable() {
   return NextResponse.json({ error: "Listing storage is unavailable" }, { status: 503 })
 }
 
+function invalid(error: z.ZodError) {
+  return NextResponse.json(
+    { error: error.issues[0]?.message ?? "Invalid request" },
+    { status: 400 }
+  )
+}
+
 // GET - List marketplace listings or get platforms. Listings include prices,
-// photos, ad URLs and contact details, so this is the same Marketplace gate
-// as the writes. Admins still bypass withResponsibility.
+// photos, ad URLs and contact details (buyer names and phone numbers), so this is
+// the same Marketplace gate as the writes. Admins still bypass withResponsibility.
 export const GET = withResponsibility("Marketplace")(async (request) => {
   try {
     return await listListings(request)
@@ -640,6 +656,111 @@ export const POST = withResponsibility("Marketplace")(async (request) => {
       })
     }
 
+    // Edit an item's title/description/price across all its ads
+    if (action === "edit-item") {
+      const parsed = editItemSchema.safeParse(body)
+      if (!parsed.success) return invalid(parsed.error)
+      const listingStore = getListingStore()
+      const itemListings = (await listingStore.list()).filter(
+        (l) => l.assetId === parsed.data.assetId
+      )
+      const result = applyItemEdit(itemListings, parsed.data, new Date().toISOString())
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      for (const updated of result.value) {
+        if (itemListings.find((l) => l.id === updated.id) !== updated) {
+          await listingStore.update(updated)
+        }
+      }
+      if (parsed.data.price !== undefined) {
+        const assetStore = getAssetStore()
+        const asset = await assetStore.get(parsed.data.assetId)
+        if (asset && asset.salePrice !== parsed.data.price) {
+          await assetStore.update({
+            ...asset,
+            salePrice: parsed.data.price,
+            updatedAt: new Date().toISOString(),
+          })
+        }
+      }
+      return NextResponse.json({ success: true, listings: result.value })
+    }
+
+    // The seller posted a draft ad on its platform
+    if (action === "mark-posted") {
+      const parsed = markPostedSchema.safeParse(body)
+      if (!parsed.success) return invalid(parsed.error)
+      const listingStore = getListingStore()
+      const result = markPosted(
+        (await listingStore.get(parsed.data.listingId)) ?? undefined,
+        parsed.data.listingUrl,
+        new Date().toISOString()
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      await listingStore.update(result.value)
+      return NextResponse.json({ success: true, listing: result.value })
+    }
+
+    // The seller copied the latest edit onto the platform
+    if (action === "confirm-updated") {
+      const { listingId } = body
+      if (typeof listingId !== "string" || !listingId) {
+        return NextResponse.json({ error: "listingId is required" }, { status: 400 })
+      }
+      const listingStore = getListingStore()
+      const result = confirmUpdated(
+        (await listingStore.get(listingId)) ?? undefined,
+        new Date().toISOString()
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      await listingStore.update(result.value)
+      return NextResponse.json({ success: true, listing: result.value })
+    }
+
+    // Log a buyer message or offer
+    if (action === "add-enquiry") {
+      const parsed = addEnquirySchema.safeParse(body)
+      if (!parsed.success) return invalid(parsed.error)
+      const listingStore = getListingStore()
+      const result = addEnquiry(
+        (await listingStore.get(parsed.data.listingId)) ?? undefined,
+        parsed.data,
+        `enq_${globalThis.crypto.randomUUID()}`,
+        new Date().toISOString()
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      await listingStore.update(result.value.listing)
+      return NextResponse.json(
+        { success: true, enquiry: result.value.enquiry, listing: result.value.listing },
+        { status: 201 }
+      )
+    }
+
+    // Mark a buyer message replied / declined / accepted
+    if (action === "update-enquiry") {
+      const parsed = updateEnquirySchema.safeParse(body)
+      if (!parsed.success) return invalid(parsed.error)
+      const listingStore = getListingStore()
+      const result = updateEnquiryStatus(
+        (await listingStore.get(parsed.data.listingId)) ?? undefined,
+        parsed.data.enquiryId,
+        parsed.data.status,
+        new Date().toISOString()
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status })
+      }
+      await listingStore.update(result.value)
+      return NextResponse.json({ success: true, listing: result.value })
+    }
+
     // Confirm a listing was taken down on its platform after the asset sold
     if (action === "confirm-removed") {
       const { listingId } = body
@@ -712,15 +833,33 @@ export const POST = withResponsibility("Marketplace")(async (request) => {
   }
 })
 
-// PUT - Update listing status
+// PUT - Update view and inquiry counts, or replace the ad link. Status changes
+// go through mark-sold so a sold item cannot be reopened from this route.
 export const PUT = withResponsibility("Marketplace")(async (request) => {
   try {
     const body = await request.json()
-    const { id, status, views, inquiries, listingUrl } = body
-
-    if (!id) {
-      return NextResponse.json({ error: "Listing ID required" }, { status: 400 })
+    const parsed = z
+      .object({
+        id: z.string().trim().min(1, "Listing ID required"),
+        status: z.unknown().optional(),
+        views: z.number().int().nonnegative().optional(),
+        inquiries: z.number().int().nonnegative().optional(),
+        listingUrl: httpsUrl.optional(),
+      })
+      .safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid listing update" },
+        { status: 400 }
+      )
     }
+    if (parsed.data.status !== undefined) {
+      return NextResponse.json(
+        { error: "Use It sold to record a sale. This update cannot change status." },
+        { status: 400 }
+      )
+    }
+    const { id, views, inquiries, listingUrl } = parsed.data
 
     const store = getListingStore()
     const listing = await store.get(id)
@@ -728,7 +867,6 @@ export const PUT = withResponsibility("Marketplace")(async (request) => {
       return NextResponse.json({ error: "Listing not found" }, { status: 404 })
     }
 
-    if (status) listing.status = status
     if (views !== undefined) listing.views = views
     if (inquiries !== undefined) listing.inquiries = inquiries
     if (listingUrl) listing.listingUrl = listingUrl

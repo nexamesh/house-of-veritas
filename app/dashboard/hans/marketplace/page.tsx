@@ -40,6 +40,7 @@ import {
 } from "lucide-react"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
+import { legacyPlatformName } from "@/lib/marketplace/platform-names"
 import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
 import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
 import { PhotoPicker } from "@/components/photo-picker"
@@ -103,7 +104,8 @@ const STATUS_COLORS: Record<string, string> = {
 const PLATFORM_ICONS: Record<string, string> = {
   gumtree: "🟢",
   facebook: "🔵",
-  olx: "🟡",
+  junkmail: "🟠",
+  olx: "🟡", // legacy rows from before Junk Mail replaced OLX
   bidorbuy: "🔴",
   autotrader: "🚗",
 }
@@ -483,7 +485,10 @@ export default function MarketplacePage() {
                             listingId: listing.id,
                             assetId: listing.assetId,
                             assetName: listing.assetName || listing.title,
-                            platformName: platforms[listing.platform]?.name || listing.platform,
+                            platformName:
+                              platforms[listing.platform]?.name ||
+                              legacyPlatformName(listing.platform) ||
+                              listing.platform,
                             askingPrice: listing.price,
                           })
                         }

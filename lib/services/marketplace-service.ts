@@ -4,7 +4,7 @@
  * Integrates with South African marketplaces:
  * - Gumtree (via unofficial API / web automation)
  * - Facebook Marketplace (via Graph API)
- * - OLX (via unofficial API)
+ * - Junk Mail (manual: no public API)
  *
  * Note: Some platforms don't have official APIs, so we use
  * web automation or unofficial endpoints where necessary.
@@ -76,10 +76,10 @@ const CATEGORY_MAPPINGS: Record<string, Record<string, string>> = {
     outdoor_furniture: "garden_outdoor",
     safety_equipment: "miscellaneous",
   },
-  olx: {
+  junkmail: {
     vehicles: "vehicles",
     garden_equipment: "home-garden",
-    workshop_tools: "services",
+    workshop_tools: "tools",
     household_items: "home-garden",
     electronics: "electronics",
     furniture: "furniture",
@@ -267,29 +267,21 @@ Note: For automated posting, configure Facebook Page access token.
   }
 }
 
-// OLX Integration (South Africa)
-export class OLXService {
-  private baseUrl = "https://www.olx.co.za"
-  private apiUrl = "https://api.olx.co.za" // Unofficial
-  private credentials?: MarketplaceConfig["credentials"]
-
-  constructor(config?: MarketplaceConfig) {
-    this.credentials = config?.credentials
-  }
+// Junk Mail has no seller API, so posting is a manual handoff.
+export class JunkMailService {
+  private baseUrl = "https://www.junkmail.co.za"
 
   async createListing(listing: MarketplaceListing): Promise<ListingResult> {
-    // OLX also lacks official API - provide manual instructions
-    const category = CATEGORY_MAPPINGS.olx[listing.category] || "other"
-    const postUrl = `${this.baseUrl}/posting`
+    const category = CATEGORY_MAPPINGS.junkmail[listing.category] || "other"
 
     return {
       success: true,
-      platform: "olx",
+      platform: "junkmail",
       requiresManualAction: true,
-      listingUrl: postUrl,
+      listingUrl: this.baseUrl,
       manualInstructions: `
-To list on OLX South Africa:
-1. Go to: ${postUrl}
+To list on Junk Mail:
+1. Go to: ${this.baseUrl} and choose to place an ad
 2. Log in or create an account
 3. Select category: ${category}
 4. Fill in listing details:
@@ -299,9 +291,7 @@ To list on OLX South Africa:
    - Condition: ${listing.condition}
    - Location: ${listing.location.city}, ${listing.location.province}
 5. Upload photos
-6. Submit for review
-
-Tip: OLX listings typically go live within 24 hours after review.
+6. Submit the ad
       `.trim(),
     }
   }
@@ -404,7 +394,7 @@ Note: AutoTrader listings get high visibility for vehicle sales.
 export class MarketplaceService {
   private gumtree: GumtreeService
   private facebook: FacebookMarketplaceService
-  private olx: OLXService
+  private junkmail: JunkMailService
   private bidorbuy: BidOrBuyService
   private autotrader: AutoTraderService
   private configs: Map<string, MarketplaceConfig>
@@ -415,7 +405,7 @@ export class MarketplaceService {
 
     this.gumtree = new GumtreeService(this.configs.get("gumtree"))
     this.facebook = new FacebookMarketplaceService(this.configs.get("facebook"))
-    this.olx = new OLXService(this.configs.get("olx"))
+    this.junkmail = new JunkMailService()
     this.bidorbuy = new BidOrBuyService(this.configs.get("bidorbuy"))
     this.autotrader = new AutoTraderService(this.configs.get("autotrader"))
   }
@@ -436,8 +426,8 @@ export class MarketplaceService {
         case "facebook":
           result = await this.facebook.createListing(listing)
           break
-        case "olx":
-          result = await this.olx.createListing(listing)
+        case "junkmail":
+          result = await this.junkmail.createListing(listing)
           break
         case "bidorbuy":
           result = await this.bidorbuy.createListing(listing)
@@ -482,11 +472,11 @@ export class MarketplaceService {
         categories: ["vehicles", "electronics", "furniture", "home", "garden"],
       },
       {
-        id: "olx",
-        name: "OLX South Africa",
-        url: "https://www.olx.co.za",
+        id: "junkmail",
+        name: "Junk Mail",
+        url: "https://www.junkmail.co.za",
         hasApi: false,
-        categories: ["vehicles", "electronics", "property", "jobs", "services"],
+        categories: ["all"],
       },
       {
         id: "bidorbuy",
