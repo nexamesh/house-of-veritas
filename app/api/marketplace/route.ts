@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { photoListSchema } from "@/lib/assets/photos"
+import { isHttpsPhotoUrl, photoListSchema } from "@/lib/assets/photos"
 import {
   MarketplaceService,
   MarketplaceListing as ServiceListing,
@@ -306,7 +306,7 @@ export const POST = withRole("admin")(async (request) => {
         },
         // Platform APIs fetch images themselves, so only absolute https URLs are
         // usable; our own uploads are auth-protected same-origin paths.
-        images: photos.filter((url) => /^https:\/\//i.test(url)),
+        images: photos.filter(isHttpsPhotoUrl),
         contactName: "House of Veritas",
         contactPhone: "+27711488390",
         contactEmail: "sales@houseofv.com",
