@@ -21,6 +21,8 @@ interface PhotoPickerProps {
   assetId?: string
   disabled?: boolean
   label?: string
+  /** Called with true when a batch starts uploading and false when it ends, so forms can hold submit. */
+  onUploadingChange?: (uploading: boolean) => void
 }
 
 interface UploadResponse {
@@ -51,6 +53,7 @@ export function PhotoPicker({
   assetId,
   disabled = false,
   label = "Photos",
+  onUploadingChange,
 }: PhotoPickerProps) {
   const [uploading, setUploading] = useState(0)
   const [errors, setErrors] = useState<string[]>([])
@@ -77,6 +80,7 @@ export function PhotoPicker({
     if (accepted.length === 0) return
 
     setUploading(accepted.length)
+    onUploadingChange?.(true)
     const uploaded: string[] = []
     for (const file of accepted) {
       const form = new FormData()
@@ -99,6 +103,7 @@ export function PhotoPicker({
 
     setErrors([...problems])
     if (uploaded.length) onChange([...value, ...uploaded])
+    onUploadingChange?.(false)
   }
 
   const busy = disabled || uploading > 0

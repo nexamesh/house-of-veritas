@@ -140,6 +140,25 @@ describe("/api/marketplace persistence", () => {
     expect(JSON.parse(String(rows[0].Data)).photos).toEqual(photos)
   })
 
+  it("passes only absolute https photos to platform publishers", async () => {
+    installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
+    // After loadRoute's module reset, so this is the class the route instantiated.
+    const { MarketplaceService } = await import("@/lib/services/marketplace-service")
+    const publish = vi.spyOn(MarketplaceService.prototype, "publishToMultiplePlatforms")
+
+    await POST(
+      post({
+        action: "auto-publish",
+        ...autoPublishBody,
+        photos: ["/api/files/serve?id=private", "https://cdn.example.com/public.jpg"],
+      })
+    )
+
+    expect(publish.mock.calls[0][0].images).toEqual(["https://cdn.example.com/public.jpg"])
+    publish.mockRestore()
+  })
+
   it("rejects auto-publish with unsafe photo URLs before publishing", async () => {
     const { rows } = installFakeBaserowTable("501")
     const { POST } = await loadRoute()

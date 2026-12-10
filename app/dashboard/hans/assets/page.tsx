@@ -140,6 +140,7 @@ export default function AssetsPage() {
   const [storageOptions, setStorageOptions] = useState<string[]>([])
   const [suggestingStorage, setSuggestingStorage] = useState(false)
   const [suggestingCategory, setSuggestingCategory] = useState(false)
+  const [photosUploading, setPhotosUploading] = useState(false)
 
   const [formData, setFormData] = useState({
     name: "",
@@ -191,6 +192,8 @@ export default function AssetsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Belt and braces with the disabled button: never save a half-uploaded photo list.
+    if (photosUploading) return
     try {
       const payload = {
         ...formData,
@@ -577,6 +580,7 @@ export default function AssetsPage() {
                       value={formData.photos}
                       onChange={(photos) => setFormData((p) => ({ ...p, photos }))}
                       assetId={editingAsset?.id}
+                      onUploadingChange={setPhotosUploading}
                     />
                   </div>
                   <div className="space-y-2 sm:col-span-2">
@@ -603,6 +607,7 @@ export default function AssetsPage() {
                   </Button>
                   <Button
                     type="submit"
+                    disabled={photosUploading}
                     className="bg-blue-600 hover:bg-blue-700"
                     data-testid="save-asset-btn"
                   >

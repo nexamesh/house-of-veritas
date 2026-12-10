@@ -55,6 +55,22 @@ describe("PhotoPicker", () => {
     expect(screen.getAllByTestId("photo-picker-item")).toHaveLength(3)
   })
 
+  it("reports when a batch starts and finishes uploading", async () => {
+    const user = userEvent.setup()
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)) as ReturnType<typeof apiFetch>
+    )
+    const onUploadingChange = vi.fn()
+    render(<PhotoPicker value={[]} onChange={() => {}} onUploadingChange={onUploadingChange} />)
+
+    await user.upload(screen.getByTestId("photo-picker-input"), image("a.jpg"))
+    expect(onUploadingChange).toHaveBeenLastCalledWith(true)
+
+    finish({ success: true, file: { url: "/api/files/serve?id=a" } })
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false))
+  })
+
   it("rejects non-images and oversized files without uploading them", async () => {
     const user = userEvent.setup({ applyAccept: false })
     render(<Harness />)

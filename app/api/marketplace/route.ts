@@ -304,7 +304,9 @@ export const POST = withRole("admin")(async (request) => {
           city: location || "Stellenbosch",
           province: "Western Cape",
         },
-        images: photos || [],
+        // Platform APIs fetch images themselves, so only absolute https URLs are
+        // usable; our own uploads are auth-protected same-origin paths.
+        images: photos.filter((url) => url.startsWith("https://")),
         contactName: "House of Veritas",
         contactPhone: "+27711488390",
         contactEmail: "sales@houseofv.com",

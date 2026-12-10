@@ -126,6 +126,7 @@ export default function MarketplacePage() {
   const [listingDescription, setListingDescription] = useState("")
   const [listingPrice, setListingPrice] = useState("")
   const [listingPhotos, setListingPhotos] = useState<string[]>([])
+  const [photosUploading, setPhotosUploading] = useState(false)
   const [publishWarning, setPublishWarning] = useState<{
     message: string
     links: Array<{ platform: string; url?: string; listingId?: string }>
@@ -690,6 +691,7 @@ export default function MarketplacePage() {
                 onChange={setListingPhotos}
                 assetId={selectedAsset?.id}
                 label="Listing photos"
+                onUploadingChange={setPhotosUploading}
               />
 
               {/* Ready-to-paste text for platforms without a posting API */}
@@ -738,6 +740,7 @@ export default function MarketplacePage() {
               <Button
                 onClick={handlePublish}
                 disabled={
+                  photosUploading ||
                   !!publishWarning ||
                   !listingTitle ||
                   !listingPrice ||
