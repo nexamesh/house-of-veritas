@@ -748,7 +748,7 @@ variable "sluice_api_key_key_vault_secret_name" {
 variable "estate_backend" {
   description = "Datastore backing estate and radar data: \"baserow\" or \"postgres\". Falls back to Baserow when postgres is selected but unconfigured."
   type        = string
-  default     = "baserow"
+  default     = "postgres"
 
   validation {
     condition     = contains(["baserow", "postgres"], var.estate_backend)
