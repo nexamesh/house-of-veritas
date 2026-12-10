@@ -109,6 +109,43 @@ describe("PhotoPicker", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it("ignores a batch when the dialog closes and reopens on the same asset", async () => {
+    // Pages key the picker per dialog session; closing bumps the key before the exit
+    // animation ends, so the old instance unmounts and its upload is discarded.
+    const user = userEvent.setup()
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)) as ReturnType<typeof apiFetch>
+    )
+    const onChange = vi.fn()
+    const onUploadingChange = vi.fn()
+    const { rerender } = render(
+      <PhotoPicker
+        key={1}
+        value={[]}
+        onChange={onChange}
+        assetId="asset_a"
+        onUploadingChange={onUploadingChange}
+      />
+    )
+
+    await user.upload(screen.getByTestId("photo-picker-input"), image("a.jpg"))
+    rerender(
+      <PhotoPicker
+        key={2}
+        value={[]}
+        onChange={onChange}
+        assetId="asset_a"
+        onUploadingChange={onUploadingChange}
+      />
+    )
+    finish({ success: true, file: { url: "/api/files/serve?id=closed-session" } })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onUploadingChange).toHaveBeenCalledTimes(1)
+  })
+
   it("rejects non-images and oversized files without uploading them", async () => {
     const user = userEvent.setup({ applyAccept: false })
     render(<Harness />)

@@ -141,6 +141,9 @@ export default function AssetsPage() {
   const [suggestingStorage, setSuggestingStorage] = useState(false)
   const [suggestingCategory, setSuggestingCategory] = useState(false)
   const [photosUploading, setPhotosUploading] = useState(false)
+  // New key per editing session: closing the dialog remounts the picker at once (even
+  // during the exit animation), so an upload from the closed session can't land here.
+  const [photoSession, setPhotoSession] = useState(0)
 
   const [formData, setFormData] = useState({
     name: "",
@@ -239,6 +242,7 @@ export default function AssetsPage() {
 
   const resetForm = () => {
     setPhotosUploading(false)
+    setPhotoSession((n) => n + 1)
     setFormData({
       name: "",
       description: "",
@@ -358,6 +362,7 @@ export default function AssetsPage() {
               setIsAddDialogOpen(open)
               // A new or closed editing session never inherits another's upload state.
               setPhotosUploading(false)
+              setPhotoSession((n) => n + 1)
               if (!open) {
                 setEditingAsset(null)
                 resetForm()
@@ -581,6 +586,7 @@ export default function AssetsPage() {
                   )}
                   <div className="sm:col-span-2">
                     <PhotoPicker
+                      key={photoSession}
                       value={formData.photos}
                       onChange={(photos) => setFormData((p) => ({ ...p, photos }))}
                       assetId={editingAsset?.id}
