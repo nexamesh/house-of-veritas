@@ -14,7 +14,7 @@ import { Suspense, useState } from "react"
 // Mystira identity is unverified or not present in the estate registry.
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   AccessDenied:
-    "Your Mystira account isn't recognized by the estate registry. Contact an administrator to be granted access.",
+    "That Mystira account isn't on the estate registry. Continue and sign in with a different account, or ask an administrator to add your email.",
   Configuration: "Sign-in is temporarily unavailable. Please try again in a moment.",
   Verification: "That sign-in link has expired. Please try signing in again.",
   OAuthAccountNotLinked: "This email is already linked to a different sign-in method.",
@@ -42,7 +42,14 @@ function LoginPageContent() {
     setIsSigningIn(true)
     setError("")
     try {
-      await signIn("mystira", { callbackUrl })
+      // After a rejection the Mystira session still holds the wrong account, so
+      // ask the IdP to show its login again instead of silently reusing it.
+      const retryingAfterError = searchParams.get("error") !== null
+      await signIn(
+        "mystira",
+        { callbackUrl },
+        retryingAfterError ? { prompt: "login" } : undefined
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed")
       setIsSigningIn(false)
