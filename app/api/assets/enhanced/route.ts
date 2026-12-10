@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/auth/rbac"
+import { photoListSchema } from "@/lib/assets/photos"
 import { ASSET_CATEGORIES, type AssetCategory } from "@/lib/constants/asset-categories"
 import { logger } from "@/lib/logger"
 import { MarketplaceStoreError } from "@/lib/repositories/marketplace-repository"
@@ -131,6 +132,11 @@ export const POST = withAuth(async (request) => {
       return NextResponse.json({ error: "name and category are required" }, { status: 400 })
     }
 
+    const parsedPhotos = photoListSchema.safeParse(photos)
+    if (!parsedPhotos.success) {
+      return NextResponse.json({ error: "Invalid photos" }, { status: 400 })
+    }
+
     const { loadStorageOptions } = await import("@/lib/storage-options")
     const storageOptions = await loadStorageOptions()
     const resolvedStorage =
@@ -155,7 +161,7 @@ export const POST = withAuth(async (request) => {
       location: location || resolvedStorage,
       storageOption: resolvedStorage,
       responsiblePerson,
-      photos,
+      photos: parsedPhotos.data,
       maintenanceHistory: [],
       saleStatus,
       salePrice,
@@ -184,6 +190,14 @@ export const PUT = withAuth(async (request) => {
 
     if (!id) {
       return NextResponse.json({ error: "Asset ID required" }, { status: 400 })
+    }
+
+    if (updates.photos !== undefined) {
+      const parsedPhotos = photoListSchema.safeParse(updates.photos)
+      if (!parsedPhotos.success) {
+        return NextResponse.json({ error: "Invalid photos" }, { status: 400 })
+      }
+      updates.photos = parsedPhotos.data
     }
 
     const store = getAssetStore()

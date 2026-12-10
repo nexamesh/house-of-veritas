@@ -51,6 +51,7 @@ import {
 import { AiSuggestIcon } from "@/components/ui/ai-suggest-icon"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
+import { PhotoPicker } from "@/components/photo-picker"
 import Image from "next/image"
 
 // Asset Categories
@@ -139,6 +140,10 @@ export default function AssetsPage() {
   const [storageOptions, setStorageOptions] = useState<string[]>([])
   const [suggestingStorage, setSuggestingStorage] = useState(false)
   const [suggestingCategory, setSuggestingCategory] = useState(false)
+  const [photosUploading, setPhotosUploading] = useState(false)
+  // New key per editing session: closing the dialog remounts the picker at once (even
+  // during the exit animation), so an upload from the closed session can't land here.
+  const [photoSession, setPhotoSession] = useState(0)
 
   const [formData, setFormData] = useState({
     name: "",
@@ -156,6 +161,7 @@ export default function AssetsPage() {
     saleStatus: "not_for_sale",
     salePrice: "",
     tags: "",
+    photos: [] as string[],
   })
 
   const fetchAssets = useCallback(async () => {
@@ -189,6 +195,8 @@ export default function AssetsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Belt and braces with the disabled button: never save a half-uploaded photo list.
+    if (photosUploading) return
     try {
       const payload = {
         ...formData,
@@ -233,6 +241,8 @@ export default function AssetsPage() {
   }
 
   const resetForm = () => {
+    setPhotosUploading(false)
+    setPhotoSession((n) => n + 1)
     setFormData({
       name: "",
       description: "",
@@ -249,6 +259,7 @@ export default function AssetsPage() {
       saleStatus: "not_for_sale",
       salePrice: "",
       tags: "",
+      photos: [],
     })
   }
 
@@ -291,6 +302,7 @@ export default function AssetsPage() {
   }
 
   const openEditDialog = (asset: Asset) => {
+    setPhotosUploading(false)
     setEditingAsset(asset)
     setFormData({
       name: asset.name,
@@ -308,6 +320,7 @@ export default function AssetsPage() {
       saleStatus: asset.saleStatus,
       salePrice: asset.salePrice?.toString() || "",
       tags: asset.tags.join(", "),
+      photos: asset.photos ?? [],
     })
     setIsAddDialogOpen(true)
   }
@@ -347,6 +360,9 @@ export default function AssetsPage() {
             open={isAddDialogOpen}
             onOpenChange={(open) => {
               setIsAddDialogOpen(open)
+              // A new or closed editing session never inherits another's upload state.
+              setPhotosUploading(false)
+              setPhotoSession((n) => n + 1)
               if (!open) {
                 setEditingAsset(null)
                 resetForm()
@@ -568,6 +584,15 @@ export default function AssetsPage() {
                       />
                     </div>
                   )}
+                  <div className="sm:col-span-2">
+                    <PhotoPicker
+                      key={photoSession}
+                      value={formData.photos}
+                      onChange={(photos) => setFormData((p) => ({ ...p, photos }))}
+                      assetId={editingAsset?.id}
+                      onUploadingChange={setPhotosUploading}
+                    />
+                  </div>
                   <div className="space-y-2 sm:col-span-2">
                     <Label>Tags (comma separated)</Label>
                     <Input
@@ -592,6 +617,7 @@ export default function AssetsPage() {
                   </Button>
                   <Button
                     type="submit"
+                    disabled={photosUploading}
                     className="bg-blue-600 hover:bg-blue-700"
                     data-testid="save-asset-btn"
                   >
@@ -778,7 +804,7 @@ export default function AssetsPage() {
                 <CardContent className="space-y-4">
                   {/* Photo placeholder */}
                   <div className="relative flex aspect-video items-center justify-center rounded-lg border border-white/10 bg-white/5">
-                    {asset.photos.length > 0 ? (
+                    {asset.photos.length > 0 && (
                       <Image
                         src={asset.photos[0]}
                         alt={asset.name}
@@ -786,7 +812,13 @@ export default function AssetsPage() {
                         className="rounded-lg object-cover"
                         unoptimized
                       />
-                    ) : (
+                    )}
+                    {asset.photos.length > 1 && (
+                      <span className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white">
+                        {asset.photos.length} photos
+                      </span>
+                    )}
+                    {asset.photos.length === 0 && (
                       <div className="text-center">
                         <ImageIcon className="mx-auto mb-2 h-8 w-8 text-white/20" />
                         <p className="text-xs text-white/30">No photo</p>
