@@ -70,7 +70,9 @@ export default {
     },
   ],
   session: { strategy: "jwt" },
-  pages: { signIn: "/login" },
+  // Without `error`, a rejected sign-in lands on Auth.js's bare default error
+  // card, which has no way to pick a different account.
+  pages: { signIn: "/login", error: "/login" },
   callbacks: {
     jwt({ token, user, account }) {
       if (user) {
