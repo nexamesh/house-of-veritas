@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { isHttpsPhotoUrl, photoListSchema } from "@/lib/assets/photos"
 import {
   MarketplaceService,
   MarketplaceListing as ServiceListing,
@@ -280,11 +281,16 @@ export const POST = withRole("admin")(async (request) => {
         title,
         description,
         price,
-        photos,
         category,
         condition,
         location,
       } = body
+
+      const parsedPhotos = photoListSchema.safeParse(body.photos ?? [])
+      if (!parsedPhotos.success) {
+        return NextResponse.json({ error: "Invalid photos" }, { status: 400 })
+      }
+      const photos = parsedPhotos.data
 
       // Prepare listing data for the marketplace service
       const listingData: ServiceListing = {
@@ -298,7 +304,9 @@ export const POST = withRole("admin")(async (request) => {
           city: location || "Stellenbosch",
           province: "Western Cape",
         },
-        images: photos || [],
+        // Platform APIs fetch images themselves, so only absolute https URLs are
+        // usable; our own uploads are auth-protected same-origin paths.
+        images: photos.filter(isHttpsPhotoUrl),
         contactName: "House of Veritas",
         contactPhone: "+27711488390",
         contactEmail: "sales@houseofv.com",

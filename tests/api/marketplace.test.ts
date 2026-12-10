@@ -129,6 +129,55 @@ describe("/api/marketplace persistence", () => {
     expect(rows.map((r) => JSON.parse(String(r.Data)).platform)).toEqual(["gumtree"])
   })
 
+  it("saves the chosen photos on each published listing", async () => {
+    const { rows } = installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
+    const photos = ["/api/files/serve?id=cover", "/api/files/serve?id=2"]
+
+    const response = await POST(post({ action: "auto-publish", ...autoPublishBody, photos }))
+
+    expect((await response.json()).success).toBe(true)
+    expect(JSON.parse(String(rows[0].Data)).photos).toEqual(photos)
+  })
+
+  it("passes only absolute https photos to platform publishers", async () => {
+    installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
+    // After loadRoute's module reset, so this is the class the route instantiated.
+    const { MarketplaceService } = await import("@/lib/services/marketplace-service")
+    const publish = vi.spyOn(MarketplaceService.prototype, "publishToMultiplePlatforms")
+
+    await POST(
+      post({
+        action: "auto-publish",
+        ...autoPublishBody,
+        photos: [
+          "/api/files/serve?id=private",
+          "https://cdn.example.com/public.jpg",
+          "HTTPS://cdn.example.com/upper.jpg",
+        ],
+      })
+    )
+
+    expect(publish.mock.calls[0][0].images).toEqual([
+      "https://cdn.example.com/public.jpg",
+      "HTTPS://cdn.example.com/upper.jpg",
+    ])
+    publish.mockRestore()
+  })
+
+  it("rejects auto-publish with unsafe photo URLs before publishing", async () => {
+    const { rows } = installFakeBaserowTable("501")
+    const { POST } = await loadRoute()
+
+    const response = await POST(
+      post({ action: "auto-publish", ...autoPublishBody, photos: ["data:image/png;base64,AA"] })
+    )
+
+    expect(response.status).toBe(400)
+    expect(rows).toHaveLength(0)
+  })
+
   it("still returns publish links when listings cannot be saved after publishing", async () => {
     vi.stubGlobal(
       "fetch",

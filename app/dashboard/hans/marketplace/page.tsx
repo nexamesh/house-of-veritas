@@ -42,6 +42,7 @@ import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
 import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
 import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
+import { PhotoPicker } from "@/components/photo-picker"
 
 interface MarketplaceListing {
   id: string
@@ -124,6 +125,11 @@ export default function MarketplacePage() {
   const [listingTitle, setListingTitle] = useState("")
   const [listingDescription, setListingDescription] = useState("")
   const [listingPrice, setListingPrice] = useState("")
+  const [listingPhotos, setListingPhotos] = useState<string[]>([])
+  const [photosUploading, setPhotosUploading] = useState(false)
+  // New key per publish session: closing the dialog remounts the picker at once (even
+  // during the exit animation), so an upload from the closed session can't land here.
+  const [photoSession, setPhotoSession] = useState(0)
   const [publishWarning, setPublishWarning] = useState<{
     message: string
     links: Array<{ platform: string; url?: string; listingId?: string }>
@@ -187,6 +193,8 @@ export default function MarketplacePage() {
         setListingTitle(data.generated.title ?? "")
         setListingDescription(data.generated.description ?? "")
         setListingPrice(data.generated.suggestedPrice?.toString() ?? "")
+        setListingPhotos(selectedAsset.photos ?? [])
+        setPhotosUploading(false)
         setIsGenerateDialogOpen(false)
         setIsPublishDialogOpen(true)
       }
@@ -216,6 +224,7 @@ export default function MarketplacePage() {
           title: listingTitle,
           description: listingDescription,
           price: parseFloat(listingPrice),
+          photos: listingPhotos,
           category: selectedAsset.category,
           condition: selectedAsset.condition,
         },
@@ -266,6 +275,9 @@ export default function MarketplacePage() {
     setListingTitle("")
     setListingDescription("")
     setListingPrice("")
+    setListingPhotos([])
+    setPhotosUploading(false)
+    setPhotoSession((n) => n + 1)
     setPublishWarning(null)
   }
 
@@ -608,6 +620,8 @@ export default function MarketplacePage() {
           open={isPublishDialogOpen}
           onOpenChange={(open) => {
             setIsPublishDialogOpen(open)
+            setPhotosUploading(false)
+            setPhotoSession((n) => n + 1)
             if (!open) setPublishWarning(null)
           }}
         >
@@ -680,13 +694,22 @@ export default function MarketplacePage() {
                 />
               </div>
 
+              <PhotoPicker
+                key={photoSession}
+                value={listingPhotos}
+                onChange={setListingPhotos}
+                assetId={selectedAsset?.id}
+                label="Listing photos"
+                onUploadingChange={setPhotosUploading}
+              />
+
               {/* Ready-to-paste text for platforms without a posting API */}
               <ListingPackPanel
                 title={listingTitle}
                 description={listingDescription}
                 price={listingPrice}
                 condition={selectedAsset?.condition}
-                photos={selectedAsset?.photos}
+                photos={listingPhotos}
               />
             </div>
             {publishWarning && (
@@ -726,6 +749,7 @@ export default function MarketplacePage() {
               <Button
                 onClick={handlePublish}
                 disabled={
+                  photosUploading ||
                   !!publishWarning ||
                   !listingTitle ||
                   !listingPrice ||
