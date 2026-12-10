@@ -20,8 +20,11 @@ import {
   isSluicePricingConfigured,
   suggestListingPrice,
 } from "@/lib/integrations/sluice-pricing"
+import { rateLimitAsync } from "@/lib/auth/rate-limit"
 import {
   comparableListSchema,
+  MAX_SCREENSHOT_DATA_URL_LENGTH,
+  MAX_SCREENSHOTS,
   omitPricesAboveHelperCeiling,
   pricingItemSchema,
   screenshotListSchema,
@@ -264,8 +267,18 @@ async function listListings(request: Request) {
 }
 
 // POST - Create listing or auto-publish
-export const POST = withRole("admin")(async (request) => {
+// Largest legitimate body is a full set of screenshots; anything bigger is refused
+// before it is buffered and parsed.
+const MAX_POST_BODY_BYTES = MAX_SCREENSHOTS * MAX_SCREENSHOT_DATA_URL_LENGTH + 100_000
+// Each screenshot parse is a paid vision call, so cap it per user on top of the generic limit.
+const PARSE_COMPARABLES_LIMIT = 10
+const PARSE_COMPARABLES_WINDOW_MS = 60 * 60 * 1000
+
+export const POST = withRole("admin")(async (request, context) => {
   try {
+    if (Number(request.headers.get("content-length") ?? 0) > MAX_POST_BODY_BYTES) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 })
+    }
     const body = await request.json()
     const { action } = body
 
@@ -300,6 +313,17 @@ export const POST = withRole("admin")(async (request) => {
         )
       }
       if (!isSluicePricingConfigured()) return priceHelpUnavailable()
+      const limit = await rateLimitAsync(
+        `parse-comparables:${context.userId}`,
+        PARSE_COMPARABLES_LIMIT,
+        PARSE_COMPARABLES_WINDOW_MS
+      )
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { error: "Too many screenshot reads. Try again later." },
+          { status: 429 }
+        )
+      }
       const comparables = await extractComparablesFromScreenshots(parsed.data.screenshots)
       if (comparables === null) return priceHelpUnavailable()
       return NextResponse.json({
