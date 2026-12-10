@@ -14,6 +14,7 @@ export const RESPONSIBILITIES = [
   "Vehicles",
   "Time",
   "Documents",
+  "Marketplace",
 ] as const
 
 export type Responsibility = (typeof RESPONSIBILITIES)[number]
@@ -23,6 +24,32 @@ export const DEFAULT_RESPONSIBILITIES_BY_ROLE: Record<UserRole, readonly Respons
   operator: ["Projects", "Assets", "Vehicles", "Time", "Documents"],
   employee: ["Projects", "Inventory", "Expenses", "Vehicles", "Time", "Documents"],
   resident: ["Household", "Documents", "Projects"],
+}
+
+/**
+ * Responsibilities only an admin can grant. Users cannot add these to themselves
+ * (e.g. during onboarding), and keep them when they edit their own list.
+ */
+export const ADMIN_GRANTED_RESPONSIBILITIES: readonly Responsibility[] = ["Marketplace"]
+
+function isAdminGranted(r: string): boolean {
+  return (ADMIN_GRANTED_RESPONSIBILITIES as readonly string[]).includes(r)
+}
+
+/** The responsibilities a user may pick for themselves (onboarding checkboxes). */
+export const SELF_SELECTABLE_RESPONSIBILITIES = RESPONSIBILITIES.filter((r) => !isAdminGranted(r))
+
+/**
+ * Merge a user's self-selected responsibilities with what they already hold:
+ * admin-granted ones are kept if held and dropped if newly requested.
+ */
+export function mergeSelfSelectedResponsibilities(
+  current: readonly string[],
+  requested: readonly string[]
+): string[] {
+  const kept = current.filter(isAdminGranted)
+  const chosen = requested.filter((r) => !isAdminGranted(r))
+  return [...new Set([...chosen, ...kept])]
 }
 
 export function getDefaultResponsibilities(role: UserRole): Responsibility[] {

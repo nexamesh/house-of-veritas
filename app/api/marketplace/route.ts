@@ -3,7 +3,7 @@ import {
   MarketplaceService,
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
-import { withAuth, withRole } from "@/lib/auth/rbac"
+import { withAuth, withResponsibility } from "@/lib/auth/rbac"
 import {
   buildListingPack,
   LISTING_PACK_MAX_PHOTOS,
@@ -203,7 +203,7 @@ async function listListings(request: Request) {
 }
 
 // POST - Create listing or auto-publish
-export const POST = withRole("admin")(async (request) => {
+export const POST = withResponsibility("Marketplace")(async (request) => {
   try {
     const body = await request.json()
     const { action } = body
@@ -573,7 +573,7 @@ export const POST = withRole("admin")(async (request) => {
 })
 
 // PUT - Update listing status
-export const PUT = withRole("admin")(async (request) => {
+export const PUT = withResponsibility("Marketplace")(async (request) => {
   try {
     const body = await request.json()
     const { id, status, views, inquiries, listingUrl } = body

@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest"
 import {
   RESPONSIBILITIES,
+  SELF_SELECTABLE_RESPONSIBILITIES,
   getDefaultResponsibilities,
   hasResponsibility,
+  mergeSelfSelectedResponsibilities,
 } from "@/lib/access-config"
 
 describe("access-config", () => {
@@ -45,6 +47,25 @@ describe("access-config", () => {
 
     it("returns false for empty responsibilities", () => {
       expect(hasResponsibility([], "Projects")).toBe(false)
+    })
+  })
+
+  describe("Marketplace responsibility", () => {
+    it("is admin-only by default and not self-selectable", () => {
+      expect(getDefaultResponsibilities("admin")).toContain("Marketplace")
+      for (const role of ["operator", "employee", "resident"] as const) {
+        expect(getDefaultResponsibilities(role)).not.toContain("Marketplace")
+      }
+      expect(SELF_SELECTABLE_RESPONSIBILITIES).not.toContain("Marketplace")
+    })
+
+    it("drops a self-requested grant and keeps one already held", () => {
+      expect(mergeSelfSelectedResponsibilities([], ["Projects", "Marketplace"])).toEqual([
+        "Projects",
+      ])
+      expect(mergeSelfSelectedResponsibilities(["Marketplace", "Projects"], [])).toEqual([
+        "Marketplace",
+      ])
     })
   })
 })
