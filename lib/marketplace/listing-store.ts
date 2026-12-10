@@ -13,6 +13,23 @@ export const LISTING_STATUSES = [
 export type ListingStatus = (typeof LISTING_STATUSES)[number]
 export type RemovalStatus = "pending" | "removed"
 
+export const ENQUIRY_STATUSES = ["new", "replied", "declined", "accepted"] as const
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number]
+
+/** A buyer message or offer, logged by hand (no platform exposes messages by API). */
+export interface Enquiry {
+  id: string
+  buyerName: string
+  /** Phone number the buyer gave, if any (used for WhatsApp replies). */
+  buyerPhone?: string
+  message: string
+  /** Offer in whole rands, if the buyer named a price. */
+  offerAmount?: number
+  status: EnquiryStatus
+  createdAt: string
+  updatedAt?: string
+}
+
 // Listing interface
 export interface MarketplaceListing {
   id: string
@@ -44,6 +61,14 @@ export interface MarketplaceListing {
   manualInstructions?: string
   views?: number
   inquiries?: number
+  /** Buyer messages and offers that came in through this platform. */
+  enquiries?: Enquiry[]
+  /**
+   * True when the item was edited after this ad went up, so the change still has
+   * to be copied onto the platform by hand.
+   */
+  needsUpdate?: boolean
+  updatedAt?: string
   createdAt: string
   expiresAt?: string
 }

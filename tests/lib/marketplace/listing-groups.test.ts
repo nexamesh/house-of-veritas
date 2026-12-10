@@ -86,4 +86,20 @@ describe("groupListingsByItem", () => {
     expect(groups.map((g) => g.assetId)).toEqual(["sold", "done"])
     expect(groups[0].sold).toBe(true)
   })
+
+  it("counts unanswered buyer messages and ads still showing old details", () => {
+    const [group] = groupListingsByItem([
+      listing({
+        id: "g",
+        needsUpdate: true,
+        enquiries: [
+          { id: "e1", buyerName: "A", message: "", status: "new", createdAt: "2026-12-02" },
+          { id: "e2", buyerName: "B", message: "", status: "replied", createdAt: "2026-12-02" },
+        ],
+      }),
+      listing({ id: "d", platform: "junkmail", status: "draft", needsUpdate: true }),
+    ])
+    expect(group.newEnquiries).toBe(1)
+    expect(group.adsToUpdate).toBe(1)
+  })
 })

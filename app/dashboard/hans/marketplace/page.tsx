@@ -100,7 +100,7 @@ const STATUS_COLORS: Record<string, string> = {
 const PLATFORM_ICONS: Record<string, string> = {
   gumtree: "🟢",
   facebook: "🔵",
-  olx: "🟡",
+  junkmail: "🟠",
   bidorbuy: "🔴",
   autotrader: "🚗",
 }

@@ -9,6 +9,7 @@ export interface PlatformListingView {
   state: PlatformState
   price: number
   listingUrl?: string
+  needsUpdate: boolean
 }
 
 /** One item for sale and its ads across platforms. */
@@ -20,6 +21,10 @@ export interface ItemListingGroup {
   price: number
   sold: boolean
   platforms: PlatformListingView[]
+  /** Buyer messages not yet answered, across all platforms. */
+  newEnquiries: number
+  /** Posted ads that still show old details after an edit. */
+  adsToUpdate: number
   updatedAt: string
 }
 
@@ -55,6 +60,7 @@ export function groupListingsByItem(listings: readonly MarketplaceListing[]): It
       state: platformState(l),
       price: l.price,
       listingUrl: l.listingUrl,
+      needsUpdate: l.needsUpdate === true,
     }))
     const open = platforms.filter((p) => OPEN_STATES.includes(p.state))
     const pricePool = open.length > 0 ? open : platforms
@@ -65,6 +71,11 @@ export function groupListingsByItem(listings: readonly MarketplaceListing[]): It
       price: Math.min(...pricePool.map((p) => p.price)),
       sold: items.some((l) => l.status === "sold"),
       platforms,
+      newEnquiries: items.reduce(
+        (n, l) => n + (l.enquiries ?? []).filter((e) => e.status === "new").length,
+        0
+      ),
+      adsToUpdate: platforms.filter((p) => p.needsUpdate && p.state === "live").length,
       updatedAt:
         items
           .map((l) => l.soldAt ?? l.createdAt)
@@ -74,6 +85,8 @@ export function groupListingsByItem(listings: readonly MarketplaceListing[]): It
   }
 
   const needsAttention = (g: ItemListingGroup) =>
+    g.newEnquiries > 0 ||
+    g.adsToUpdate > 0 ||
     g.platforms.some((p) => p.state === "take_down") ||
     (!g.sold && g.platforms.some((p) => OPEN_STATES.includes(p.state)))
 

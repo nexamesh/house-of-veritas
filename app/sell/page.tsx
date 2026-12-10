@@ -1,75 +1,19 @@
 "use client"
 
-import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
-import { Button } from "@/components/ui/button"
-import { apiFetch } from "@/lib/api-client"
+import { ItemPhoto } from "@/components/sell/item-photo"
+import { StateChip } from "@/components/sell/platform-row"
+import { SellHeader } from "@/components/sell/sell-header"
+import { useListings } from "@/components/sell/use-listings"
 import { useAuth } from "@/lib/auth-context"
-import { logger } from "@/lib/logger"
-import type { MarketplaceListing } from "@/lib/marketplace/listing-store"
-import {
-  groupListingsByItem,
-  type ItemListingGroup,
-  type PlatformState,
-} from "@/lib/marketplace/listing-groups"
-import { ExternalLink, LogOut, Package, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
-
-interface Platform {
-  name: string
-  url: string
-}
-
-const STATE_LABELS: Record<PlatformState, { label: string; className: string }> = {
-  draft: { label: "Not posted yet", className: "bg-slate-500/20 text-slate-200" },
-  live: { label: "Live", className: "bg-emerald-500/20 text-emerald-200" },
-  take_down: { label: "Take it down", className: "bg-amber-500/25 text-amber-100" },
-  removed: { label: "Taken down", className: "bg-slate-500/20 text-slate-300" },
-  sold: { label: "Sold here", className: "bg-sky-500/20 text-sky-100" },
-  ended: { label: "Ended", className: "bg-slate-500/20 text-slate-300" },
-}
-
-const zar = new Intl.NumberFormat("en-ZA", {
-  style: "currency",
-  currency: "ZAR",
-  maximumFractionDigits: 0,
-})
+import { groupListingsByItem, type ItemListingGroup } from "@/lib/marketplace/listing-groups"
+import { ChevronRight, Package } from "lucide-react"
+import Link from "next/link"
+import { useMemo } from "react"
 
 export default function SellPage() {
   const { user, isLoading: authLoading, logout } = useAuth()
-  const [listings, setListings] = useState<MarketplaceListing[]>([])
-  const [platforms, setPlatforms] = useState<Record<string, Platform>>({})
-  const [loading, setLoading] = useState(true)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [markSoldTarget, setMarkSoldTarget] = useState<MarkSoldTarget | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [listingData, platformData] = await Promise.all([
-        apiFetch<{ listings?: MarketplaceListing[] }>("/api/marketplace", { label: "Listings" }),
-        apiFetch<{ platforms?: Record<string, Platform> }>("/api/marketplace?action=platforms", {
-          label: "Platforms",
-        }),
-      ])
-      setListings(listingData?.listings ?? [])
-      setPlatforms(platformData?.platforms ?? {})
-      setLoadFailed(false)
-    } catch (error: unknown) {
-      logger.error("Failed to load listings", {
-        error: error instanceof Error ? error.message : String(error),
-      })
-      setLoadFailed(true)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (user) void load()
-  }, [user, load])
-
+  const { listings, platformName, loading, loadFailed, reload } = useListings(Boolean(user))
   const items = useMemo(() => groupListingsByItem(listings), [listings])
-  const platformName = (id: string) => platforms[id]?.name ?? id
 
   if (authLoading) {
     return <main className="bg-background min-h-dvh" aria-busy="true" />
@@ -77,30 +21,13 @@ export default function SellPage() {
 
   return (
     <main className="bg-background text-foreground min-h-dvh pb-16" data-testid="sell-page">
-      <header className="border-border bg-background/95 sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-4 py-3 backdrop-blur">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold">Our listings</h1>
-          {user && <p className="text-muted-foreground truncate text-sm">Hi {user.name}</p>}
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button
-            variant="outline"
-            size="icon-lg"
-            onClick={() => void load()}
-            aria-label="Refresh listings"
-          >
-            <RefreshCw className={loading ? "animate-spin" : undefined} />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-lg"
-            onClick={() => void logout()}
-            aria-label="Sign out"
-          >
-            <LogOut />
-          </Button>
-        </div>
-      </header>
+      <SellHeader
+        title="Our listings"
+        subtitle={user ? `Hi ${user.name}` : undefined}
+        loading={loading}
+        onRefresh={() => void reload()}
+        onSignOut={() => void logout()}
+      />
 
       <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-4">
         {loadFailed && (
@@ -123,29 +50,9 @@ export default function SellPage() {
         )}
 
         {items.map((item) => (
-          <ItemCard
-            key={item.assetId}
-            item={item}
-            platformName={platformName}
-            onMarkSold={() => {
-              const live = item.platforms.find((p) => p.state === "live") ?? item.platforms[0]
-              setMarkSoldTarget({
-                listingId: live.listingId,
-                assetId: item.assetId,
-                assetName: item.name,
-                platformName: platformName(live.platform),
-                askingPrice: item.price,
-              })
-            }}
-          />
+          <ItemCard key={item.assetId} item={item} platformName={platformName} />
         ))}
       </div>
-
-      <MarkSoldDialog
-        target={markSoldTarget}
-        onClose={() => setMarkSoldTarget(null)}
-        onSold={() => void load()}
-      />
     </main>
   )
 }
@@ -153,75 +60,52 @@ export default function SellPage() {
 function ItemCard({
   item,
   platformName,
-  onMarkSold,
 }: {
   item: ItemListingGroup
   platformName: (id: string) => string
-  onMarkSold: () => void
 }) {
-  const [photoBroken, setPhotoBroken] = useState(false)
-  const showPhoto = item.photo && !photoBroken
+  const nudges = [
+    item.newEnquiries > 0 &&
+      `${item.newEnquiries} buyer ${item.newEnquiries === 1 ? "message needs" : "messages need"} a reply`,
+    item.adsToUpdate > 0 &&
+      `${item.adsToUpdate} ${item.adsToUpdate === 1 ? "ad needs" : "ads need"} your latest changes`,
+    item.platforms.some((p) => p.state === "take_down") && "Take the other ads down",
+  ].filter((n): n is string => Boolean(n))
+
   return (
-    <article
-      className="border-border bg-card text-card-foreground overflow-hidden rounded-xl border"
+    <Link
+      href={`/sell/${encodeURIComponent(item.assetId)}`}
+      className="border-border bg-card text-card-foreground hover:border-primary/60 block overflow-hidden rounded-xl border"
       data-testid="sell-item"
     >
       <div className="flex gap-4 p-4">
-        {showPhoto ? (
-          // Photos are user-supplied URLs (often /api/files/serve), so next/image
-          // remote patterns can't cover them.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={item.photo}
-            alt=""
-            className="size-20 shrink-0 rounded-lg object-cover"
-            loading="lazy"
-            onError={() => setPhotoBroken(true)}
-          />
-        ) : (
-          <div className="bg-muted flex size-20 shrink-0 items-center justify-center rounded-lg">
-            <Package className="text-muted-foreground size-8" aria-hidden />
-          </div>
-        )}
-        <div className="min-w-0">
+        <ItemPhoto src={item.photo} className="size-20" />
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg leading-snug font-semibold">{item.name}</h2>
-          <p className="text-xl font-bold">{zar.format(item.price)}</p>
+          <p className="text-xl font-bold">R {item.price.toLocaleString("en-ZA")}</p>
           {item.sold && <p className="text-base text-sky-300">Sold</p>}
         </div>
+        <ChevronRight className="text-muted-foreground size-6 shrink-0 self-center" aria-hidden />
       </div>
 
-      <ul className="divide-border border-border divide-y border-t">
-        {item.platforms.map((p) => {
-          const state = STATE_LABELS[p.state]
-          return (
-            <li key={p.listingId} className="flex min-h-14 items-center gap-3 px-4 py-2">
-              <span className="min-w-0 flex-1 truncate text-base">{platformName(p.platform)}</span>
-              <span className={`rounded-full px-3 py-1 text-sm font-medium ${state.className}`}>
-                {state.label}
-              </span>
-              {p.listingUrl && (
-                <a
-                  href={p.listingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:bg-muted flex size-11 items-center justify-center rounded-md"
-                  aria-label={`Open the ${platformName(p.platform)} ad`}
-                >
-                  <ExternalLink className="size-5" />
-                </a>
-              )}
+      {nudges.length > 0 && (
+        <ul className="border-border flex flex-col gap-1 border-t bg-amber-500/10 px-4 py-3">
+          {nudges.map((n) => (
+            <li key={n} className="text-base">
+              {n}
             </li>
-          )
-        })}
-      </ul>
-
-      {!item.sold && (
-        <div className="border-border border-t p-4">
-          <Button size="lg" className="h-12 w-full text-base" onClick={onMarkSold}>
-            It sold
-          </Button>
-        </div>
+          ))}
+        </ul>
       )}
-    </article>
+
+      <ul className="border-border flex flex-wrap gap-2 border-t px-4 py-3">
+        {item.platforms.map((p) => (
+          <li key={p.listingId} className="flex items-center gap-2 text-base">
+            <span>{platformName(p.platform)}</span>
+            <StateChip state={p.state} />
+          </li>
+        ))}
+      </ul>
+    </Link>
   )
 }
