@@ -102,4 +102,17 @@ describe("groupListingsByItem", () => {
     expect(group.newEnquiries).toBe(1)
     expect(group.adsToUpdate).toBe(1)
   })
+
+  it("treats an item sold privately as sold even though no ad sold", () => {
+    const [group] = groupListingsByItem([
+      listing({ id: "g", removalStatus: "pending", itemSoldAt: "2026-12-09T00:00:00Z" }),
+      listing({
+        id: "d",
+        platform: "facebook",
+        status: "cancelled",
+        itemSoldAt: "2026-12-09T00:00:00Z",
+      }),
+    ])
+    expect(group.sold).toBe(true)
+  })
 })

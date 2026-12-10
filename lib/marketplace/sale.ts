@@ -89,16 +89,19 @@ export function applySale(
   const saleAmountCents = randsToCents(input.saleAmount)
 
   const updatedListings = assetListings.map((listing): MarketplaceListing => {
+    // Every listing records that its item sold, so a private sale (no listing
+    // becomes "sold") still reads as sold wherever only listings are loaded.
+    const stamped = { ...listing, itemSoldAt: soldAt }
     if (listing.id === soldListing?.id) {
-      return { ...listing, status: "sold", saleAmountCents, soldAt, removalStatus: undefined }
+      return { ...stamped, status: "sold", saleAmountCents, soldAt, removalStatus: undefined }
     }
     if (listing.status === "draft") {
-      return { ...listing, status: "cancelled" }
+      return { ...stamped, status: "cancelled" }
     }
     if (LIVE_STATUSES.includes(listing.status)) {
-      return { ...listing, removalStatus: "pending" }
+      return { ...stamped, removalStatus: "pending" }
     }
-    return listing
+    return stamped
   })
 
   const removalChecklist = updatedListings

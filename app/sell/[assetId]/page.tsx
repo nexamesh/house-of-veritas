@@ -86,13 +86,18 @@ export default function SellItemPage() {
                 size="lg"
                 className="h-12 w-full text-base"
                 onClick={() => {
-                  const live = item.platforms.find((p) => p.state === "live") ?? item.platforms[0]
+                  const liveAds = item.platforms.filter((p) => p.state === "live")
+                  const first = liveAds[0] ?? item.platforms[0]
                   setMarkSoldTarget({
-                    listingId: live.listingId,
+                    listingId: first.listingId,
                     assetId: item.assetId,
                     assetName: item.name,
-                    platformName: platformName(live.platform),
+                    platformName: platformName(first.platform),
                     askingPrice: item.price,
+                    listingOptions: liveAds.map((p) => ({
+                      listingId: p.listingId,
+                      platformName: platformName(p.platform),
+                    })),
                   })
                 }}
               >
