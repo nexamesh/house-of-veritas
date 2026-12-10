@@ -64,6 +64,15 @@ resource "azurerm_storage_container" "asset-uploads" {
   container_access_type = "private"
 }
 
+# Item photos for sale assets and marketplace listings. POST /api/files writes
+# category "asset-photos" here (lib/storage/azure-blob selectAzureUploadContainer);
+# served only through the authenticated /api/files/serve route.
+resource "azurerm_storage_container" "asset-photos" {
+  name                  = "asset-photos"
+  storage_account_id    = azurerm_storage_account.main.id
+  container_access_type = "private"
+}
+
 # Lifecycle Management
 resource "azurerm_storage_management_policy" "lifecycle" {
   storage_account_id = azurerm_storage_account.main.id

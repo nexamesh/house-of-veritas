@@ -51,6 +51,7 @@ import {
 import { AiSuggestIcon } from "@/components/ui/ai-suggest-icon"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
+import { PhotoPicker } from "@/components/photo-picker"
 import Image from "next/image"
 
 // Asset Categories
@@ -156,6 +157,7 @@ export default function AssetsPage() {
     saleStatus: "not_for_sale",
     salePrice: "",
     tags: "",
+    photos: [] as string[],
   })
 
   const fetchAssets = useCallback(async () => {
@@ -249,6 +251,7 @@ export default function AssetsPage() {
       saleStatus: "not_for_sale",
       salePrice: "",
       tags: "",
+      photos: [],
     })
   }
 
@@ -308,6 +311,7 @@ export default function AssetsPage() {
       saleStatus: asset.saleStatus,
       salePrice: asset.salePrice?.toString() || "",
       tags: asset.tags.join(", "),
+      photos: asset.photos ?? [],
     })
     setIsAddDialogOpen(true)
   }
@@ -568,6 +572,13 @@ export default function AssetsPage() {
                       />
                     </div>
                   )}
+                  <div className="sm:col-span-2">
+                    <PhotoPicker
+                      value={formData.photos}
+                      onChange={(photos) => setFormData((p) => ({ ...p, photos }))}
+                      assetId={editingAsset?.id}
+                    />
+                  </div>
                   <div className="space-y-2 sm:col-span-2">
                     <Label>Tags (comma separated)</Label>
                     <Input
@@ -778,7 +789,7 @@ export default function AssetsPage() {
                 <CardContent className="space-y-4">
                   {/* Photo placeholder */}
                   <div className="relative flex aspect-video items-center justify-center rounded-lg border border-white/10 bg-white/5">
-                    {asset.photos.length > 0 ? (
+                    {asset.photos.length > 0 && (
                       <Image
                         src={asset.photos[0]}
                         alt={asset.name}
@@ -786,7 +797,13 @@ export default function AssetsPage() {
                         className="rounded-lg object-cover"
                         unoptimized
                       />
-                    ) : (
+                    )}
+                    {asset.photos.length > 1 && (
+                      <span className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white">
+                        {asset.photos.length} photos
+                      </span>
+                    )}
+                    {asset.photos.length === 0 && (
                       <div className="text-center">
                         <ImageIcon className="mx-auto mb-2 h-8 w-8 text-white/20" />
                         <p className="text-xs text-white/30">No photo</p>

@@ -92,4 +92,36 @@ describe("/api/assets/enhanced persistence", () => {
     expect((await GET(request("GET"))).status).toBe(503)
     expect((await DELETE(request("DELETE", "/api/assets/enhanced?id=asset_1"))).status).toBe(503)
   })
+
+  it("stores photos in order and rejects unsafe photo URLs", async () => {
+    installFakeBaserowTable("502")
+    const route = await loadRoute()
+    const photos = ["/api/files/serve?id=cover", "/api/files/serve?id=second"]
+
+    const created = await route.POST(
+      request("POST", undefined, { name: "Braai", category: "outdoor_furniture", photos })
+    )
+    expect(created.status).toBe(200)
+    const { asset } = await created.json()
+    expect(asset.photos).toEqual(photos)
+
+    const badCreate = await route.POST(
+      request("POST", undefined, {
+        name: "Braai",
+        category: "outdoor_furniture",
+        photos: ["javascript:alert(1)"],
+      })
+    )
+    expect(badCreate.status).toBe(400)
+
+    const badUpdate = await route.PUT(
+      request("PUT", undefined, { id: asset.id, photos: Array(13).fill("/p.jpg") })
+    )
+    expect(badUpdate.status).toBe(400)
+
+    const reordered = await route.PUT(
+      request("PUT", undefined, { id: asset.id, photos: [...photos].reverse() })
+    )
+    expect((await reordered.json()).asset.photos).toEqual([...photos].reverse())
+  })
 })
