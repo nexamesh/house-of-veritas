@@ -28,19 +28,19 @@ describe("HOV NexaMesh runtime authentication contract", () => {
     )
     expect(runtimeVariables).not.toContain("login.hov.neuralliquid.ai")
     expect(productionVariables).toContain(
-      'default     = "https://login.hov.nexamesh.ai/connect/authorize"'
+      'default     = "https://login.hov.neuralliquid.ai/connect/authorize"'
     )
     expect(productionVariables).toContain(
-      'default     = "https://login.hov.nexamesh.ai/connect/endsession"'
+      'default     = "https://login.hov.neuralliquid.ai/connect/endsession"'
     )
-    expect(productionVariables).not.toContain("login.hov.neuralliquid.ai")
+    expect(productionVariables).not.toContain("login.hov.nexamesh.ai")
     expect(environmentExample).toContain(
-      "MYSTIRA_OIDC_AUTHORIZATION_ENDPOINT=https://login.hov.nexamesh.ai/connect/authorize"
+      "MYSTIRA_OIDC_AUTHORIZATION_ENDPOINT=https://login.hov.neuralliquid.ai/connect/authorize"
     )
     expect(environmentExample).toContain(
-      "MYSTIRA_OIDC_END_SESSION_ENDPOINT=https://login.hov.nexamesh.ai/connect/endsession"
+      "MYSTIRA_OIDC_END_SESSION_ENDPOINT=https://login.hov.neuralliquid.ai/connect/endsession"
     )
-    expect(environmentExample).not.toContain("login.hov.neuralliquid.ai")
+    expect(environmentExample).not.toContain("login.hov.nexamesh.ai")
   })
 
   it("emits both browser endpoints only with the gated identity settings", () => {
@@ -79,10 +79,10 @@ describe("HOV NexaMesh runtime authentication contract", () => {
       'var.mystira_oidc_end_session_endpoint == "https://login.hov.nexamesh.ai/connect/endsession"'
     )
     expect(productionVariables).toContain(
-      'condition     = var.mystira_oidc_authorization_endpoint == "https://login.hov.nexamesh.ai/connect/authorize"'
+      'condition     = var.mystira_oidc_authorization_endpoint == "https://login.hov.neuralliquid.ai/connect/authorize"'
     )
     expect(productionVariables).toContain(
-      'condition     = var.mystira_oidc_end_session_endpoint == "https://login.hov.nexamesh.ai/connect/endsession"'
+      'condition     = var.mystira_oidc_end_session_endpoint == "https://login.hov.neuralliquid.ai/connect/endsession"'
     )
   })
 
