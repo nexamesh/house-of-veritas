@@ -6,6 +6,7 @@ describe("isAllowedPhotoUrl", () => {
     "/api/files/serve?id=3f1c",
     "/assets/grinder-1.jpg",
     "https://cdn.example.com/a.jpg",
+    "HTTPS://cdn.example.com/a.jpg",
   ])("accepts %s", (url) => {
     expect(isAllowedPhotoUrl(url)).toBe(true)
   })
@@ -15,6 +16,8 @@ describe("isAllowedPhotoUrl", () => {
     "data:image/png;base64,AAAA",
     "http://example.com/a.jpg",
     "//evil.example.com/a.jpg",
+    "https:cdn.example.com/a.jpg",
+    "https:/cdn.example.com/a.jpg",
     "photo.jpg",
     "",
   ])("rejects %s", (url) => {

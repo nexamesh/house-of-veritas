@@ -25,6 +25,15 @@ export const PHOTO_UPLOAD_CATEGORY = "asset-photos"
  */
 export function isAllowedPhotoUrl(value: string): boolean {
   if (value.startsWith("/")) return !value.startsWith("//")
+  return isHttpsPhotoUrl(value)
+}
+
+/**
+ * An absolute https URL a third party could fetch. Requires the literal "https://"
+ * prefix (any case) because the URL parser also accepts forms like "https:host/a".
+ */
+export function isHttpsPhotoUrl(value: string): boolean {
+  if (!/^https:\/\//i.test(value)) return false
   try {
     return new URL(value).protocol === "https:"
   } catch {
