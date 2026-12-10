@@ -67,7 +67,7 @@ export type ManagerResult<T> =
   | { ok: false; status: 404 | 409; error: string }
 
 function isSold(listings: readonly MarketplaceListing[]): boolean {
-  return listings.some((l) => l.status === "sold")
+  return listings.some((l) => l.status === "sold" || l.itemSoldAt !== undefined)
 }
 
 /**
@@ -110,7 +110,8 @@ export function markPosted(
   now: string
 ): ManagerResult<MarketplaceListing> {
   if (!listing) return { ok: false, status: 404, error: "Listing not found" }
-  if (listing.status === "sold" || listing.removalStatus) {
+  // itemSoldAt covers drafts cancelled by a sale, which carry no removal flag.
+  if (listing.status === "sold" || listing.removalStatus || listing.itemSoldAt) {
     return { ok: false, status: 409, error: "This item is already sold" }
   }
   return {

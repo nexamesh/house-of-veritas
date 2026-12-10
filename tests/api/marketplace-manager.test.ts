@@ -108,6 +108,29 @@ describe("GET /api/marketplace", () => {
   })
 })
 
+describe("POST /api/marketplace auto-publish", () => {
+  it("hands Junk Mail off for manual posting and tracks it as not yet posted", async () => {
+    const response = await post({
+      action: "auto-publish",
+      assetId: "asset_2",
+      assetName: "Chair",
+      platforms: ["junkmail"],
+      title: "Chair",
+      description: "Oak chair",
+      price: 500,
+      category: "furniture",
+      condition: "good",
+    })
+    expect(response.status).toBe(200)
+    const data = await response.json()
+    expect(data.publishResults).toEqual([
+      expect.objectContaining({ platform: "junkmail", success: true, requiresManualAction: true }),
+    ])
+    const stored = (await listingStore.list()).filter((l) => l.assetId === "asset_2")
+    expect(stored).toEqual([expect.objectContaining({ platform: "junkmail", status: "pending" })])
+  })
+})
+
 describe("POST /api/marketplace edit-item", () => {
   it("updates every ad, flags the live one and keeps the asset price in step", async () => {
     const response = await post({ action: "edit-item", assetId: "asset_1", price: 14000 })

@@ -84,6 +84,15 @@ describe("markPosted", () => {
     })
   })
 
+  it("refuses a draft that a sale cancelled while the form was open", () => {
+    const cancelledBySale = listing({ status: "cancelled", itemSoldAt: NOW })
+    expect(markPosted(cancelledBySale, undefined, NOW)).toMatchObject({ ok: false, status: 409 })
+    expect(applyItemEdit([cancelledBySale], { assetId: "a1", price: 1 }, NOW)).toMatchObject({
+      ok: false,
+      status: 409,
+    })
+  })
+
   it("refuses a sold item and a missing listing", () => {
     expect(markPosted(listing({ status: "sold" }), undefined, NOW)).toMatchObject({ status: 409 })
     expect(markPosted(undefined, undefined, NOW)).toMatchObject({ status: 404 })
