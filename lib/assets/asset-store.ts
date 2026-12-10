@@ -185,7 +185,8 @@ export const DEMO_ASSETS: Asset[] = [
   },
 ]
 
-// Persisted in Baserow when BASEROW_TABLE_SALE_ASSETS is set; memory otherwise.
+// Persisted in Postgres (ESTATE_BACKEND=postgres), else Baserow when BASEROW_TABLE_SALE_ASSETS
+// is set, else memory; see marketplace-repository.
 // This is a separate table from BASEROW_TABLE_ASSETS (the check-out register),
 // whose row shape is different.
 export const getAssetStore = createRecordStoreResolver<Asset>({

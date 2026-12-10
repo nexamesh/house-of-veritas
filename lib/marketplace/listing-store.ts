@@ -97,7 +97,7 @@ export const DEMO_LISTINGS: MarketplaceListing[] = [
   },
 ]
 
-// Persisted in Baserow when BASEROW_TABLE_MARKETPLACE_LISTINGS is set; memory otherwise.
+// Persisted in Postgres (ESTATE_BACKEND=postgres), else Baserow, else memory; see marketplace-repository.
 export const getListingStore = createRecordStoreResolver<MarketplaceListing>({
   collection: "marketplace_listings",
   tableEnvVar: "BASEROW_TABLE_MARKETPLACE_LISTINGS",
