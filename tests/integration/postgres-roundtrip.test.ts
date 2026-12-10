@@ -10,7 +10,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-const DSN = process.env.DATABASE_URL
+const DSN = process.env.HOV_SAVED_DATABASE_URL ?? process.env.DATABASE_URL
 const describeIfDb = DSN ? describe : describe.skip
 
 describeIfDb("postgres round-trip", () => {
@@ -19,10 +19,10 @@ describeIfDb("postgres round-trip", () => {
   const created: number[] = []
 
   beforeAll(async () => {
+    process.env.DATABASE_URL = DSN
     process.env.ESTATE_BACKEND = "postgres"
-    ;({ postgresEstateRepository: estate } = await import(
-      "@/lib/repositories/estate-repository-postgres"
-    ))
+    ;({ postgresEstateRepository: estate } =
+      await import("@/lib/repositories/estate-repository-postgres"))
     ;({ query } = await import("@/lib/db/postgres"))
     const { ensureEstateSchema } = await import("@/lib/db/estate-schema")
     await ensureEstateSchema()

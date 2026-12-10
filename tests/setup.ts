@@ -10,3 +10,16 @@ process.env.AUTH_SECRET ??= "test-secret-not-used-in-production"
 // change assertions while modules are imported.
 process.env.ALLOW_DEMO_DATA = "false"
 process.env.ALLOW_DEMO_USERS = "false"
+
+// Marketplace unit tests must not follow a developer shell into a live database.
+// The opt-in Postgres round-trips read the saved values back.
+for (const name of [
+  "ESTATE_BACKEND",
+  "DATABASE_URL",
+  "POSTGRES_URL",
+  "AZURE_POSTGRES_AUTH_MODE",
+] as const) {
+  const value = process.env[name]
+  if (value) process.env[`HOV_SAVED_${name}`] = value
+  delete process.env[name]
+}

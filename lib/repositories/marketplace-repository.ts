@@ -4,7 +4,10 @@
  * Both collections used to live in module-level arrays inside their API routes,
  * so every restart or redeploy wiped them. Backends, in order of preference:
  *   1. PostgreSQL, when ESTATE_BACKEND=postgres and Postgres is configured
- *      (production). See `marketplace-repository-postgres.ts`.
+ *      (production). See `marketplace-repository-postgres.ts`. This ignores the
+ *      Baserow table for the collection. Rows already stored there are not
+ *      copied; the first list logs a warning when that table is set and the
+ *      Postgres collection is empty.
  *   2. Baserow, when BASEROW_API_TOKEN and the collection's table id are set.
  *   3. Process memory otherwise (local dev, tests).
  *
@@ -232,16 +235,34 @@ function isPostgresSelected(): boolean {
   )
 }
 
-function createLazyPostgresStore<T extends StoredRecord>(collection: string): RecordStore<T> {
+function createLazyPostgresStore<T extends StoredRecord>(
+  collection: string,
+  tableEnvVar: string
+): RecordStore<T> {
   let store: Promise<RecordStore<T>> | null = null
+  let noted = false
   const load = () =>
     (store ??= import("./marketplace-repository-postgres").then((m) =>
       m.createPostgresRecordStore<T>(collection)
     ))
 
+  function noteRowCount(count: number) {
+    if (noted) return
+    noted = true
+    if (!process.env.BASEROW_API_TOKEN || !getTableId(tableEnvVar) || count > 0) return
+    logger.warn("Postgres marketplace collection is empty; existing Baserow rows are not copied", {
+      collection,
+      tableEnvVar,
+    })
+  }
+
   return {
     backend: "postgres",
-    list: async () => (await load()).list(),
+    list: async () => {
+      const rows = await (await load()).list()
+      noteRowCount(rows.length)
+      return rows
+    },
     get: async (id) => (await load()).get(id),
     create: async (record) => (await load()).create(record),
     update: async (record) => (await load()).update(record),
@@ -265,7 +286,7 @@ export function createRecordStoreResolver<T extends StoredRecord>(options: {
 
   return () => {
     if (isPostgresSelected()) {
-      postgresStore ??= createLazyPostgresStore<T>(options.collection)
+      postgresStore ??= createLazyPostgresStore<T>(options.collection, options.tableEnvVar)
       return postgresStore
     }
     const tableId = getTableId(options.tableEnvVar)
