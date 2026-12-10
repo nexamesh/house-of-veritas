@@ -24,6 +24,16 @@ Rules for writing and maintaining tests in HouseOfVeritas.
 - Mock external services (Baserow, DocuSeal, Twilio) — never call real APIs in tests
 - Use `vi.useFakeTimers()` instead of busy-waits for time-dependent tests
 
+## Fail Closed
+
+A check, gate, validator or AI suggestion that cannot produce a real answer must say so. It must
+never pass, and never return a default that looks like a real answer.
+
+- Unparseable or unmatched model output returns `null` or an error, not a fallback value presented
+  as AI output (`options[0]` returned as a suggestion is the known case in `lib/ai/azure-foundry.ts`)
+- A safety check tests the property it names, not that some field is non-empty
+- Tests for a gate include the case where its input or dependency is missing, and assert failure
+
 ## Coverage
 
 - All security-critical code MUST have tests (auth, RBAC, rate limiting, middleware)
