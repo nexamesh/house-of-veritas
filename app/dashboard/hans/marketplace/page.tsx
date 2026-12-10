@@ -127,6 +127,9 @@ export default function MarketplacePage() {
   const [listingPrice, setListingPrice] = useState("")
   const [listingPhotos, setListingPhotos] = useState<string[]>([])
   const [photosUploading, setPhotosUploading] = useState(false)
+  // New key per publish session: closing the dialog remounts the picker at once (even
+  // during the exit animation), so an upload from the closed session can't land here.
+  const [photoSession, setPhotoSession] = useState(0)
   const [publishWarning, setPublishWarning] = useState<{
     message: string
     links: Array<{ platform: string; url?: string; listingId?: string }>
@@ -274,6 +277,7 @@ export default function MarketplacePage() {
     setListingPrice("")
     setListingPhotos([])
     setPhotosUploading(false)
+    setPhotoSession((n) => n + 1)
     setPublishWarning(null)
   }
 
@@ -617,6 +621,7 @@ export default function MarketplacePage() {
           onOpenChange={(open) => {
             setIsPublishDialogOpen(open)
             setPhotosUploading(false)
+            setPhotoSession((n) => n + 1)
             if (!open) setPublishWarning(null)
           }}
         >
@@ -690,6 +695,7 @@ export default function MarketplacePage() {
               </div>
 
               <PhotoPicker
+                key={photoSession}
                 value={listingPhotos}
                 onChange={setListingPhotos}
                 assetId={selectedAsset?.id}
