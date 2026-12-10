@@ -74,6 +74,8 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const links = useMemo(() => comparableSearchLinks(query), [query])
   const room = MAX_COMPARABLES - comparables.length
+  // Evidence is frozen while a request runs, so a suggestion always matches the list shown.
+  const busy = reading || suggesting
 
   async function handleScreenshots(fileList: FileList | null) {
     const files = Array.from(fileList ?? []).slice(0, MAX_SCREENSHOTS)
@@ -201,7 +203,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
         <span className="text-sm font-medium">2. Add the ones that match</span>
         <label
           className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border-2 border-dashed border-white/10 p-3 text-sm text-white/70 ${
-            reading || room <= 0 ? "opacity-60" : "hover:border-white/30"
+            busy || room <= 0 ? "opacity-60" : "hover:border-white/30"
           }`}
         >
           <input
@@ -209,7 +211,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
             type="file"
             accept={SCREENSHOT_TYPES.join(",")}
             multiple
-            disabled={reading || room <= 0}
+            disabled={busy || room <= 0}
             onChange={(e) => void handleScreenshots(e.target.files)}
             className="sr-only"
             data-testid="comparable-screenshot-input"
@@ -245,7 +247,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
             type="button"
             variant="outline"
             onClick={addManual}
-            disabled={room <= 0}
+            disabled={busy || room <= 0}
             aria-label="Add similar item"
           >
             <Plus className="h-4 w-4" />
@@ -269,6 +271,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
                   inputMode="numeric"
                   defaultValue={Math.round(c.priceCents / 100)}
                   onBlur={(e) => updatePrice(index, e.target.value)}
+                  disabled={busy}
                   className="h-8 w-24 border-white/10 bg-white/5"
                   aria-label={`Price of ${c.title}`}
                 />
@@ -278,7 +281,8 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
                     setComparables((prev) => prev.filter((_, i) => i !== index))
                     setSuggestion(null)
                   }}
-                  className="rounded p-1 text-white/60 hover:text-white"
+                  disabled={busy}
+                  className="rounded p-1 text-white/60 hover:text-white disabled:opacity-40"
                   aria-label={`Remove ${c.title}`}
                 >
                   <X className="h-4 w-4" />
@@ -292,7 +296,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
       <Button
         type="button"
         onClick={() => void suggest()}
-        disabled={suggesting || reading || !item.name}
+        disabled={busy || !item.name}
         className="w-full bg-amber-600 hover:bg-amber-700"
         data-testid="suggest-price-btn"
       >

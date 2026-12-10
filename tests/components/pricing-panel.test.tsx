@@ -75,6 +75,37 @@ describe("PricingPanel", () => {
     expect(onUsePrice).toHaveBeenCalledWith(4500)
   })
 
+  it("freezes the comparables while a suggestion is being calculated", async () => {
+    const user = userEvent.setup()
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)) as ReturnType<typeof apiFetch>
+    )
+    render(<PricingPanel item={item} onUsePrice={() => {}} />)
+    await user.type(screen.getByLabelText("Similar item"), "Weber Spirit")
+    await user.type(screen.getByLabelText("Its price in rand"), "3800")
+    await user.click(screen.getByRole("button", { name: "Add similar item" }))
+
+    await user.click(screen.getByTestId("suggest-price-btn"))
+
+    expect(screen.getByRole("button", { name: "Remove Weber Spirit" })).toBeDisabled()
+    expect(screen.getByLabelText("Price of Weber Spirit")).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Add similar item" })).toBeDisabled()
+    expect(screen.getByTestId("comparable-screenshot-input")).toBeDisabled()
+
+    finish({
+      data: {
+        quickSaleCents: 300_000,
+        fairCents: 350_000,
+        bestCaseCents: 380_000,
+        confidence: "low",
+        reasoning: "One asking price.",
+      },
+    })
+    await screen.findByTestId("price-suggestion")
+    expect(screen.getByRole("button", { name: "Remove Weber Spirit" })).toBeEnabled()
+  })
+
   it("says price help is unavailable when the server answers 503", async () => {
     const user = userEvent.setup()
     vi.mocked(apiFetch).mockRejectedValue(new ApiError("down", 503, "Service Unavailable"))
