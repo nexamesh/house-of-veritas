@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { RESPONSIBILITIES } from "@/lib/access-config"
+import { SELF_SELECTABLE_RESPONSIBILITIES } from "@/lib/access-config"
 import { apiFetch, apiFetchSafe } from "@/lib/api-client"
 import { useAuth } from "@/lib/auth-context"
 import { logger } from "@/lib/logger"
@@ -420,7 +420,7 @@ export default function OnboardingPage() {
                   Your responsibilities (select to accept, deselect to deny)
                 </p>
                 <div className="space-y-2 rounded-lg border border-white/10 bg-white/5 p-3">
-                  {RESPONSIBILITIES.map((r) => (
+                  {SELF_SELECTABLE_RESPONSIBILITIES.map((r) => (
                     <label
                       key={r}
                       className="flex cursor-pointer items-center gap-2 text-sm text-white/80"

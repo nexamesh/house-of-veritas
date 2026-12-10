@@ -4,7 +4,7 @@ import {
   MarketplaceService,
   MarketplaceListing as ServiceListing,
 } from "@/lib/services/marketplace-service"
-import { withAuth, withRole } from "@/lib/auth/rbac"
+import { withResponsibility } from "@/lib/auth/rbac"
 import {
   buildListingPack,
   LISTING_PACK_MAX_PHOTOS,
@@ -211,8 +211,10 @@ function storeUnavailable() {
   return NextResponse.json({ error: "Listing storage is unavailable" }, { status: 503 })
 }
 
-// GET - List marketplace listings or get platforms
-export const GET = withAuth(async (request) => {
+// GET - List marketplace listings or get platforms. Listings include prices,
+// photos, ad URLs and contact details, so this is the same Marketplace gate
+// as the writes. Admins still bypass withResponsibility.
+export const GET = withResponsibility("Marketplace")(async (request) => {
   try {
     return await listListings(request)
   } catch (error: unknown) {
@@ -274,7 +276,7 @@ const MAX_POST_BODY_BYTES = MAX_SCREENSHOTS * MAX_SCREENSHOT_DATA_URL_LENGTH + 1
 const PARSE_COMPARABLES_LIMIT = 10
 const PARSE_COMPARABLES_WINDOW_MS = 60 * 60 * 1000
 
-export const POST = withRole("admin")(async (request, context) => {
+export const POST = withResponsibility("Marketplace")(async (request, context) => {
   try {
     if (Number(request.headers.get("content-length") ?? 0) > MAX_POST_BODY_BYTES) {
       return NextResponse.json({ error: "Request too large" }, { status: 413 })
@@ -611,12 +613,34 @@ export const POST = withRole("admin")(async (request, context) => {
         return NextResponse.json({ error: result.error }, { status: result.status })
       }
 
-      // Listings first: if a write fails part-way, the asset is still unsold and the
-      // seller can retry, rather than an asset marked sold with listings left live.
-      for (const updated of result.listings) {
-        await listingStore.update(updated)
+      // Persist the asset sale before stamping itemSoldAt. /sell treats that stamp
+      // as sold and hides the only retry, and it never loads the asset itself.
+      // On Postgres both writes commit together; a failed asset update leaves
+      // the listings unsold so "It sold" stays available.
+      if (assetStore.backend === "postgres" && listingStore.backend === "postgres") {
+        const { replaceMarketplaceRecords } =
+          await import("@/lib/repositories/marketplace-repository-postgres")
+        const missing = await replaceMarketplaceRecords([
+          { collection: "sale_assets", record: result.asset },
+          ...result.listings.map((listing) => ({
+            collection: "marketplace_listings",
+            record: listing,
+          })),
+        ])
+        if (missing === result.asset.id) {
+          return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+        }
+        if (missing) return storeUnavailable()
+      } else {
+        const savedAsset = await assetStore.update(result.asset)
+        if (!savedAsset) {
+          return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+        }
+        for (const updated of result.listings) {
+          const savedListing = await listingStore.update(updated)
+          if (!savedListing) return storeUnavailable()
+        }
       }
-      await assetStore.update(result.asset)
 
       logger.info("Asset marked as sold", {
         assetId: result.asset.id,
@@ -713,7 +737,7 @@ export const POST = withRole("admin")(async (request, context) => {
 })
 
 // PUT - Update listing status
-export const PUT = withRole("admin")(async (request) => {
+export const PUT = withResponsibility("Marketplace")(async (request) => {
   try {
     const body = await request.json()
     const { id, status, views, inquiries, listingUrl } = body
