@@ -406,5 +406,5 @@ locals {
   azure_internal_cidrs = ["172.128.0.0/9"]
 
   ci_ip_rules_keyvault = distinct(concat(local.deployer_ip_public, local.azure_internal_cidrs))
-  ci_ip_rules_storage  = local.deployer_ip_public
+  ci_ip_rules_storage  = distinct(concat(local.deployer_ip_public, var.storage_operator_ip_addresses))
 }
