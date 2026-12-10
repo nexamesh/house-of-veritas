@@ -76,9 +76,9 @@ export default function DashboardLayout({ children, persona }: DashboardLayoutPr
       if (!dashboardOwner || user.role === "admin") return
       // If the URL persona is one of the canonical four, the user is allowed
       // to stay only when it matches their own canonical persona.
-      const own = getDashboardPath(user.id, user.role).split("/")[2]
+      const own = getDashboardPath(user.id, user.role, user.responsibilities).split("/")[2]
       if (isPersonaId(dashboardOwner) && dashboardOwner.toLowerCase() === own) return
-      router.push(getDashboardPath(user.id, user.role))
+      router.push(getDashboardPath(user.id, user.role, user.responsibilities))
     }
   }, [isLoading, user, pathname, router])
 

@@ -39,6 +39,8 @@ export interface MarketplaceListing {
   /** Final sale amount in integer cents, on the listing the asset sold through. */
   saleAmountCents?: number
   soldAt?: string
+  /** When the item sold on any channel (set on all of its listings, even for a private sale). */
+  itemSoldAt?: string
   listingUrl?: string
   externalListingId?: string
   manualInstructions?: string

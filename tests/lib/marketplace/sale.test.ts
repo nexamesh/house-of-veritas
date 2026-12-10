@@ -117,7 +117,8 @@ describe("applySale", () => {
     expect(byId.l_facebook).toMatchObject({ status: "pending", removalStatus: "pending" })
     expect(byId.l_olx).toMatchObject({ status: "cancelled" })
     expect(byId.l_olx.removalStatus).toBeUndefined()
-    expect(byId.l_old).toEqual(listings[3])
+    expect(byId.l_old).toEqual({ ...listings[3], itemSoldAt: NOW.toISOString() })
+    expect(result.listings.every((l) => l.itemSoldAt === NOW.toISOString())).toBe(true)
 
     expect(result.removalChecklist).toEqual([
       { listingId: "l_facebook", platform: "facebook", listingUrl: undefined },

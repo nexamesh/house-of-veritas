@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/auth/rbac"
 import { getUserWithManagement, updateUserManagement } from "@/lib/user-management"
 import { logger } from "@/lib/logger"
+import { mergeSelfSelectedResponsibilities } from "@/lib/access-config"
 
 export const POST = withAuth(async (request, context) => {
   try {
@@ -19,8 +20,10 @@ export const POST = withAuth(async (request, context) => {
     }
 
     if (Array.isArray(responsibilities)) {
-      const valid = responsibilities.filter((r: unknown) => typeof r === "string")
-      await updateUserManagement(context.userId, { responsibilities: valid })
+      const valid = responsibilities.filter((r: unknown): r is string => typeof r === "string")
+      await updateUserManagement(context.userId, {
+        responsibilities: mergeSelfSelectedResponsibilities(user.responsibilities ?? [], valid),
+      })
     }
 
     return NextResponse.json({ success: true })

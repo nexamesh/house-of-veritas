@@ -88,13 +88,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (user && (isAuthPage || isHomePage)) {
-      router.push(getDashboardPath(user.id, user.role))
+      router.push(getDashboardPath(user.id, user.role, user.responsibilities))
     } else if (user && isOnboardingPage && user.onboardingStatus === "completed") {
-      router.push(getDashboardPath(user.id, user.role))
+      router.push(getDashboardPath(user.id, user.role, user.responsibilities))
     } else if (user && isDashboardPage) {
       const dashboardUser = pathname?.split("/")[2]
       if (dashboardUser && !isPersonaId(dashboardUser) && user.role !== "admin") {
-        router.push(getDashboardPath(user.id, user.role))
+        router.push(getDashboardPath(user.id, user.role, user.responsibilities))
       }
     }
   }, [user, isLoading, pathname, router])

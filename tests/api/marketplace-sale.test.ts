@@ -151,6 +151,20 @@ describe("POST /api/marketplace mark-sold", () => {
     expect(response.status).toBe(403)
     expect((await storedAsset())?.saleStatus).toBe("for_sale")
   })
+
+  it("is allowed for a non-admin who was given the Marketplace responsibility", async () => {
+    const response = await post(
+      { action: "mark-sold", assetId: "asset_1", saleAmount: 10, soldListingId: "l_gumtree" },
+      {
+        ...adminHeaders,
+        "x-user-id": "user-mom",
+        "x-user-role": "resident",
+        "x-user-responsibilities": JSON.stringify(["Marketplace"]),
+      }
+    )
+    expect(response.status).toBe(200)
+    expect((await storedAsset())?.saleStatus).toBe("sold")
+  })
 })
 
 describe("POST /api/marketplace mark-sold with Baserow down", () => {

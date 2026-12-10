@@ -44,8 +44,9 @@ export const proxy = auth(async (request) => {
   const isApiRoute = pathname.startsWith("/api/")
   const isDashboardRoute = pathname.startsWith("/dashboard")
   const isOnboardingRoute = pathname === "/onboarding" || pathname.startsWith("/onboarding/")
+  const isSellRoute = pathname === "/sell" || pathname.startsWith("/sell/")
 
-  if (!isApiRoute && !isDashboardRoute && !isOnboardingRoute) {
+  if (!isApiRoute && !isDashboardRoute && !isOnboardingRoute && !isSellRoute) {
     return NextResponse.next()
   }
 
@@ -95,5 +96,12 @@ export const proxy = auth(async (request) => {
 })
 
 export const config = {
-  matcher: ["/api/:path*", "/dashboard/:path*", "/onboarding", "/onboarding/:path*"],
+  matcher: [
+    "/api/:path*",
+    "/dashboard/:path*",
+    "/onboarding",
+    "/onboarding/:path*",
+    "/sell",
+    "/sell/:path*",
+  ],
 }

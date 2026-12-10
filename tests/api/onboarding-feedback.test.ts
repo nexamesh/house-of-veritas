@@ -92,4 +92,38 @@ describe("POST /api/users/me/onboarding-feedback", () => {
       responsibilities: [],
     })
   })
+
+  it("does not let a user grant themselves an admin-granted responsibility", async () => {
+    const { updateUserManagement } = await import("@/lib/user-management")
+    const request = new Request("http://localhost/api/users/me/onboarding-feedback", {
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: JSON.stringify({ responsibilities: ["Projects", "Marketplace"] }),
+    })
+    const response = await POST(request)
+    expect(response.status).toBe(200)
+    expect(updateUserManagement).toHaveBeenCalledWith("charl", { responsibilities: ["Projects"] })
+  })
+
+  it("keeps an admin-granted responsibility the user already holds", async () => {
+    const { getUserWithManagement, updateUserManagement } = await import("@/lib/user-management")
+    vi.mocked(getUserWithManagement).mockResolvedValue({
+      id: "charl",
+      name: "Charl",
+      email: "charl@houseofv.com",
+      role: "operator",
+      responsibilities: ["Marketplace"],
+      onboardingStatus: "in_progress",
+    } as never)
+    const request = new Request("http://localhost/api/users/me/onboarding-feedback", {
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: JSON.stringify({ responsibilities: ["Documents"] }),
+    })
+    const response = await POST(request)
+    expect(response.status).toBe(200)
+    expect(updateUserManagement).toHaveBeenCalledWith("charl", {
+      responsibilities: ["Documents", "Marketplace"],
+    })
+  })
 })
