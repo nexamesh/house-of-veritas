@@ -137,6 +137,26 @@ describe("POST /api/marketplace mark-sold", () => {
     expect(response.status).toBe(404)
   })
 
+  it("does not stamp listings when the asset update does not persist", async () => {
+    vi.spyOn(assetStore, "update").mockResolvedValueOnce(null)
+    const response = await post({
+      action: "mark-sold",
+      assetId: "asset_1",
+      saleAmount: 10,
+      soldListingId: "l_gumtree",
+    })
+    expect(response.status).toBe(404)
+    expect((await listingStore.get("l_gumtree"))?.itemSoldAt).toBeUndefined()
+    expect((await listingStore.get("l_gumtree"))?.status).toBe("active")
+  })
+
+  it("hides listings from a signed-in user without Marketplace", async () => {
+    const response = await route.GET(
+      new Request("http://localhost/api/marketplace", { headers: operatorHeaders })
+    )
+    expect(response.status).toBe(403)
+  })
+
   it("returns 409 when marking the same asset sold twice", async () => {
     await post({ action: "mark-sold", assetId: "asset_1", saleAmount: 10 })
     const response = await post({ action: "mark-sold", assetId: "asset_1", saleAmount: 10 })

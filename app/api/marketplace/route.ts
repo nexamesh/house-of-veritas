@@ -488,12 +488,34 @@ export const POST = withResponsibility("Marketplace")(async (request) => {
         return NextResponse.json({ error: result.error }, { status: result.status })
       }
 
-      // Listings first: if a write fails part-way, the asset is still unsold and the
-      // seller can retry, rather than an asset marked sold with listings left live.
-      for (const updated of result.listings) {
-        await listingStore.update(updated)
+      // Persist the asset sale before stamping itemSoldAt. /sell treats that stamp
+      // as sold and hides the only retry, and it never loads the asset itself.
+      // On Postgres both writes commit together; a failed asset update leaves
+      // the listings unsold so "It sold" stays available.
+      if (assetStore.backend === "postgres" && listingStore.backend === "postgres") {
+        const { replaceMarketplaceRecords } =
+          await import("@/lib/repositories/marketplace-repository-postgres")
+        const missing = await replaceMarketplaceRecords([
+          { collection: "sale_assets", record: result.asset },
+          ...result.listings.map((listing) => ({
+            collection: "marketplace_listings",
+            record: listing,
+          })),
+        ])
+        if (missing === result.asset.id) {
+          return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+        }
+        if (missing) return storeUnavailable()
+      } else {
+        const savedAsset = await assetStore.update(result.asset)
+        if (!savedAsset) {
+          return NextResponse.json({ error: "Asset not found" }, { status: 404 })
+        }
+        for (const updated of result.listings) {
+          const savedListing = await listingStore.update(updated)
+          if (!savedListing) return storeUnavailable()
+        }
       }
-      await assetStore.update(result.asset)
 
       logger.info("Asset marked as sold", {
         assetId: result.asset.id,

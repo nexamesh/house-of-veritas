@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-const DSN = process.env.DATABASE_URL
+const DSN = process.env.HOV_SAVED_DATABASE_URL ?? process.env.DATABASE_URL
 const describeIfDb = DSN ? describe : describe.skip
 
 interface Item {
@@ -22,6 +22,7 @@ describeIfDb("marketplace postgres round-trip", () => {
   let query: typeof import("@/lib/db/postgres").query
 
   beforeAll(async () => {
+    process.env.DATABASE_URL = DSN
     const { createPostgresRecordStore } =
       await import("@/lib/repositories/marketplace-repository-postgres")
     ;({ query } = await import("@/lib/db/postgres"))
