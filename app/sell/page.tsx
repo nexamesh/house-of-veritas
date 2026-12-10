@@ -127,14 +127,20 @@ export default function SellPage() {
             key={item.assetId}
             item={item}
             platformName={platformName}
+            onChanged={() => void load()}
             onMarkSold={() => {
-              const live = item.platforms.find((p) => p.state === "live") ?? item.platforms[0]
+              const liveAds = item.platforms.filter((p) => p.state === "live")
+              const first = liveAds[0] ?? item.platforms[0]
               setMarkSoldTarget({
-                listingId: live.listingId,
+                listingId: first.listingId,
                 assetId: item.assetId,
                 assetName: item.name,
-                platformName: platformName(live.platform),
+                platformName: platformName(first.platform),
                 askingPrice: item.price,
+                listingOptions: liveAds.map((p) => ({
+                  listingId: p.listingId,
+                  platformName: platformName(p.platform),
+                })),
               })
             }}
           />
@@ -154,11 +160,33 @@ function ItemCard({
   item,
   platformName,
   onMarkSold,
+  onChanged,
 }: {
   item: ItemListingGroup
   platformName: (id: string) => string
   onMarkSold: () => void
+  onChanged: () => void
 }) {
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const confirmTakenDown = async (listingId: string) => {
+    setBusyId(listingId)
+    setError(null)
+    try {
+      await apiFetch("/api/marketplace", {
+        method: "POST",
+        body: { action: "confirm-removed", listingId },
+        label: "ConfirmRemoved",
+      })
+      onChanged()
+    } catch {
+      setError("That didn't save. Check your connection and try again.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const [photoBroken, setPhotoBroken] = useState(false)
   const showPhoto = item.photo && !photoBroken
   return (
@@ -199,6 +227,17 @@ function ItemCard({
               <span className={`rounded-full px-3 py-1 text-sm font-medium ${state.className}`}>
                 {state.label}
               </span>
+              {p.state === "take_down" && (
+                <Button
+                  variant="outline"
+                  className="h-11 text-base"
+                  disabled={busyId === p.listingId}
+                  onClick={() => void confirmTakenDown(p.listingId)}
+                  aria-label={`I've taken down the ${platformName(p.platform)} ad`}
+                >
+                  Done
+                </Button>
+              )}
               {p.listingUrl && (
                 <a
                   href={p.listingUrl}
@@ -214,6 +253,12 @@ function ItemCard({
           )
         })}
       </ul>
+
+      {error && (
+        <p role="alert" className="border-border border-t px-4 py-3 text-base text-red-300">
+          {error}
+        </p>
+      )}
 
       {!item.sold && (
         <div className="border-border border-t p-4">

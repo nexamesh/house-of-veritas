@@ -23,6 +23,11 @@ export interface MarkSoldTarget {
   assetName: string
   platformName: string
   askingPrice: number
+  /**
+   * When an item has several ads, let the seller pick which one the buyer came
+   * through instead of assuming `listingId`.
+   */
+  listingOptions?: { listingId: string; platformName: string }[]
 }
 
 export interface RemovalTask {
@@ -43,6 +48,7 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
   const [amount, setAmount] = useState("")
   const [soldOn, setSoldOn] = useState(toISODateString())
   const [soldPrivately, setSoldPrivately] = useState(false)
+  const [soldListingId, setSoldListingId] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [removalChecklist, setRemovalChecklist] = useState<RemovalTask[] | null>(null)
@@ -52,6 +58,7 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
     setAmount(String(target.askingPrice))
     setSoldOn(toISODateString())
     setSoldPrivately(false)
+    setSoldListingId(target.listingId)
     setError(null)
     setRemovalChecklist(null)
   }, [target])
@@ -73,7 +80,7 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
           action: "mark-sold",
           assetId: target.assetId,
           // A private sale omits the listing, so every live listing goes on the removal list.
-          soldListingId: soldPrivately ? undefined : target.listingId,
+          soldListingId: soldPrivately ? undefined : soldListingId || target.listingId,
           saleAmount,
           soldAt: soldOn,
         },
@@ -102,7 +109,10 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
             {target
               ? soldPrivately
                 ? `${target.assetName} sold privately or elsewhere`
-                : `${target.assetName} sold through ${target.platformName}`
+                : `${target.assetName} sold through ${
+                    target.listingOptions?.find((o) => o.listingId === soldListingId)
+                      ?.platformName ?? target.platformName
+                  }`
               : null}
           </DialogDescription>
         </DialogHeader>
@@ -133,18 +143,51 @@ export function MarkSoldDialog({ target, onClose, onSold }: MarkSoldDialogProps)
                 className="border-white/10 bg-white/5"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="sold-privately"
-                checked={soldPrivately}
-                onCheckedChange={(checked) => setSoldPrivately(checked === true)}
-                data-testid="sold-privately-checkbox"
-              />
-              <Label htmlFor="sold-privately" className="font-normal">
-                Sold privately or somewhere else
-                {target ? ` (not through ${target.platformName})` : ""}
-              </Label>
-            </div>
+            {target?.listingOptions && target.listingOptions.length > 1 ? (
+              <fieldset className="space-y-2" data-testid="sold-via-options">
+                <legend className="mb-1 text-sm">Where did the buyer find it?</legend>
+                {[
+                  ...target.listingOptions,
+                  { listingId: "", platformName: "Privately or somewhere else" },
+                ].map((option) => {
+                  const checked = option.listingId
+                    ? !soldPrivately && soldListingId === option.listingId
+                    : soldPrivately
+                  return (
+                    <label
+                      key={option.listingId || "private"}
+                      className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 ${
+                        checked ? "border-purple-400 bg-purple-500/15" : "border-white/10"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="sold-via"
+                        checked={checked}
+                        onChange={() => {
+                          setSoldPrivately(option.listingId === "")
+                          if (option.listingId) setSoldListingId(option.listingId)
+                        }}
+                      />
+                      {option.platformName}
+                    </label>
+                  )
+                })}
+              </fieldset>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="sold-privately"
+                  checked={soldPrivately}
+                  onCheckedChange={(checked) => setSoldPrivately(checked === true)}
+                  data-testid="sold-privately-checkbox"
+                />
+                <Label htmlFor="sold-privately" className="font-normal">
+                  Sold privately or somewhere else
+                  {target ? ` (not through ${target.platformName})` : ""}
+                </Label>
+              </div>
+            )}
             {error && (
               <p className="text-sm text-red-400" role="alert">
                 {error}

@@ -63,7 +63,7 @@ export function groupListingsByItem(listings: readonly MarketplaceListing[]): It
       name: items[0].assetName || items[0].title,
       photo: items.flatMap((l) => l.photos ?? [])[0],
       price: Math.min(...pricePool.map((p) => p.price)),
-      sold: items.some((l) => l.status === "sold"),
+      sold: items.some((l) => l.status === "sold" || l.itemSoldAt !== undefined),
       platforms,
       updatedAt:
         items
