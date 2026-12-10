@@ -237,6 +237,29 @@ describe("/api/marketplace price help", () => {
     expect(res.status).toBe(413)
   })
 
+  it("stops reading an oversized chunked body that has no content-length", async () => {
+    const { POST } = await loadRoute()
+    const chunk = new TextEncoder().encode("x".repeat(1_000_000))
+    let sent = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 60) controller.enqueue(chunk)
+        else controller.close()
+      },
+    })
+    const res = await POST(
+      new Request("http://localhost/api/marketplace", {
+        method: "POST",
+        headers: adminHeaders,
+        body: stream,
+        duplex: "half",
+      } as RequestInit)
+    )
+    expect(res.status).toBe(413)
+    // Stopped shortly after the 36.1 MB cap rather than draining all 60 MB.
+    expect(sent).toBeLessThan(40)
+  })
+
   it("rate limits screenshot reads per user", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({ choices: [{ message: { content: '{"ads":[]}' } }] })

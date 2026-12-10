@@ -276,12 +276,44 @@ const MAX_POST_BODY_BYTES = MAX_SCREENSHOTS * MAX_SCREENSHOT_DATA_URL_LENGTH + 1
 const PARSE_COMPARABLES_LIMIT = 10
 const PARSE_COMPARABLES_WINDOW_MS = 60 * 60 * 1000
 
+class BodyTooLargeError extends Error {}
+
+/**
+ * Content-Length is only a hint: a chunked request has none, so the cap is also
+ * enforced while reading, stopping as soon as the limit is crossed.
+ */
+async function readJsonWithLimit(request: Request, maxBytes: number): Promise<unknown> {
+  const reader = request.body?.getReader()
+  if (!reader) return JSON.parse("")
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new BodyTooLargeError()
+    }
+    chunks.push(value)
+  }
+  return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
+}
+
 export const POST = withResponsibility("Marketplace")(async (request, context) => {
   try {
     if (Number(request.headers.get("content-length") ?? 0) > MAX_POST_BODY_BYTES) {
       return NextResponse.json({ error: "Request too large" }, { status: 413 })
     }
-    const body = await request.json()
+    let body: Record<string, any>
+    try {
+      body = (await readJsonWithLimit(request, MAX_POST_BODY_BYTES)) as Record<string, any>
+    } catch (error: unknown) {
+      if (error instanceof BodyTooLargeError) {
+        return NextResponse.json({ error: "Request too large" }, { status: 413 })
+      }
+      throw error
+    }
     const { action } = body
 
     // Generate listing content using AI (mock)
