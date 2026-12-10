@@ -1,6 +1,7 @@
 import NextAuth from "next-auth"
 import authConfig from "./auth.config"
 import { rateLimitAsync } from "@/lib/auth/rate-limit-edge"
+import { personaForRole } from "@/lib/auth/dashboard-path"
 import { NextResponse } from "next/server"
 
 const { auth } = NextAuth(authConfig)
@@ -87,8 +88,17 @@ export const proxy = auth(async (request) => {
 
   if (isDashboardRoute) {
     const dashboardUser = pathname.split("/")[2]
-    if (dashboardUser && dashboardUser !== sessionUser.userId && sessionUser.role !== "admin") {
-      return NextResponse.redirect(new URL(`/dashboard/${sessionUser.userId}`, request.url))
+    // Dashboards are per persona, not per user id. A person added through the
+    // Team page has a generated id, so their home is their role's persona;
+    // redirecting to /dashboard/<id> would 404 because no such page exists.
+    const ownPersona = personaForRole(sessionUser.role)
+    if (
+      dashboardUser &&
+      dashboardUser !== sessionUser.userId &&
+      dashboardUser.toLowerCase() !== ownPersona &&
+      sessionUser.role !== "admin"
+    ) {
+      return NextResponse.redirect(new URL(`/dashboard/${ownPersona}`, request.url))
     }
   }
 

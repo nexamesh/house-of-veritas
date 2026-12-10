@@ -11,6 +11,11 @@ const ROLE_TO_PERSONA: Record<string, PersonaId> = {
   employee: "lucky",
 }
 
+/** The persona dashboard a role lands on; the page folders only exist per persona. */
+export function personaForRole(role: string): PersonaId {
+  return ROLE_TO_PERSONA[role] ?? "hans"
+}
+
 export function isPersonaId(id: string | undefined | null): id is PersonaId {
   if (!id) return false
   return (PERSONA_IDS as readonly string[]).includes(id.toLowerCase())
@@ -31,5 +36,5 @@ export function getDashboardPath(
   // Household (or any other responsibility) still has a role home.
   const listingsOnly = responsibilities?.length === 1 && responsibilities.includes("Marketplace")
   if (role !== "admin" && listingsOnly) return LISTINGS_HOME_PATH
-  return `/dashboard/${ROLE_TO_PERSONA[role] ?? "hans"}`
+  return `/dashboard/${personaForRole(role)}`
 }
