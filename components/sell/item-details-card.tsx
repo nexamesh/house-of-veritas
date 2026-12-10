@@ -46,16 +46,22 @@ export function ItemDetailsCard({
       setError("Enter the price in whole rands, like 1500.")
       return
     }
-    const changes: Record<string, unknown> = {}
-    if (draftTitle.trim() !== title) changes.title = draftTitle.trim()
-    if (draftDescription.trim() !== description) changes.description = draftDescription.trim()
-    if (priceValue !== price) changes.price = priceValue
-    if (Object.keys(changes).length === 0) {
+    const nextTitle = draftTitle.trim()
+    const nextDescription = draftDescription.trim()
+    if (nextTitle === title && nextDescription === description && priceValue === price) {
       setEditing(false)
       return
     }
     setSaving(true)
-    const message = await sendListingAction({ action: "edit-item", assetId, ...changes })
+    // Send the whole ad, not only the field that changed, so sibling ads do not
+    // keep an older title or price.
+    const message = await sendListingAction({
+      action: "edit-item",
+      assetId,
+      title: nextTitle,
+      description: nextDescription,
+      price: priceValue,
+    })
     setSaving(false)
     setError(message)
     if (!message) {

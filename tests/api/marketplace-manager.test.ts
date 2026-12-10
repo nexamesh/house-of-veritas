@@ -209,7 +209,7 @@ describe("POST /api/marketplace enquiries", () => {
     expect(updated.status).toBe(200)
     const stored = await listingStore.get("gumtree")
     expect(stored?.enquiries?.[0].status).toBe("replied")
-    expect(stored?.inquiries).toBe(1)
+    expect(stored?.inquiries).toBeUndefined()
   })
 
   it("rejects a missing buyer name, an unknown status and an unknown enquiry", async () => {

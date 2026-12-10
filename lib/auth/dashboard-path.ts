@@ -16,12 +16,20 @@ export function isPersonaId(id: string | undefined | null): id is PersonaId {
   return (PERSONA_IDS as readonly string[]).includes(id.toLowerCase())
 }
 
+/** Admins, and anyone granted Marketplace, may open the listings manager. */
+export function canManageListings(role: string, responsibilities?: readonly string[]): boolean {
+  return role === "admin" || responsibilities?.includes("Marketplace") === true
+}
+
 export function getDashboardPath(
   userId: string,
   role: string,
   responsibilities?: readonly string[]
 ): string {
   if (isPersonaId(userId)) return `/dashboard/${userId.toLowerCase()}`
-  if (role !== "admin" && responsibilities?.includes("Marketplace")) return LISTINGS_HOME_PATH
+  // Only a listings-only account loses the role dashboard. Marketplace plus
+  // Household (or any other responsibility) still has a role home.
+  const listingsOnly = responsibilities?.length === 1 && responsibilities.includes("Marketplace")
+  if (role !== "admin" && listingsOnly) return LISTINGS_HOME_PATH
   return `/dashboard/${ROLE_TO_PERSONA[role] ?? "hans"}`
 }

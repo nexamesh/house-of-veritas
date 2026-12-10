@@ -267,8 +267,7 @@ Note: For automated posting, configure Facebook Page access token.
   }
 }
 
-// Junk Mail Integration (South Africa). No public API or seller feed, so it is
-// always a manual handoff. (OLX South Africa, previously here, closed in 2022.)
+// Junk Mail has no seller API, so posting is a manual handoff.
 export class JunkMailService {
   private baseUrl = "https://www.junkmail.co.za"
 

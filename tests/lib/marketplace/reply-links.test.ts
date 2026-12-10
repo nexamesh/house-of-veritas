@@ -10,6 +10,8 @@ describe("toWhatsAppNumber", () => {
   it("normalises South African numbers", () => {
     expect(toWhatsAppNumber("082 555 1234")).toBe("27825551234")
     expect(toWhatsAppNumber("+27 82 555 1234")).toBe("27825551234")
+    expect(toWhatsAppNumber("+27 082 555 1234")).toBe("27825551234")
+    expect(toWhatsAppNumber("0027 082 555 1234")).toBe("27825551234")
   })
 
   it("accepts other international numbers only with a leading +", () => {
@@ -44,6 +46,7 @@ describe("platformReplyLink", () => {
       "https://www.facebook.com/marketplace/inbox"
     )
     expect(platformReplyLink("gumtree", "https://gumtree/ad")).toBe("https://gumtree/ad")
+    expect(platformReplyLink("gumtree", "javascript:alert(1)")).toBeNull()
     expect(platformReplyLink("junkmail")).toBeNull()
   })
 })

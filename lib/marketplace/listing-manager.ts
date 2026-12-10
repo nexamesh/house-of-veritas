@@ -16,7 +16,7 @@ const wholeRands = z
   .positive("Price must be more than R0")
   .max(MAX_PRICE_RANDS, "That price looks too large")
 
-const httpsUrl = z
+export const httpsUrl = z
   .string()
   .trim()
   .max(2048)
@@ -155,7 +155,8 @@ export function addEnquiry(
   return {
     ok: true,
     value: {
-      listing: { ...listing, enquiries, inquiries: enquiries.length, updatedAt: now },
+      // inquiries is the dashboard counter. The buyer thread is a separate list.
+      listing: { ...listing, enquiries, updatedAt: now },
       enquiry,
     },
   }

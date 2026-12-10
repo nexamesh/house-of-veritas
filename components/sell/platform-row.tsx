@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { PlatformListingView, PlatformState } from "@/lib/marketplace/listing-groups"
-import { platformReplyLink } from "@/lib/marketplace/reply-links"
+import { httpsListingUrl, platformReplyLink } from "@/lib/marketplace/reply-links"
 import { ExternalLink, MessageCircle } from "lucide-react"
 import { useState } from "react"
 import { sendListingAction, type Platform } from "./use-listings"
@@ -42,6 +42,7 @@ export function PlatformRow({ view, platform, onChanged }: PlatformRowProps) {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const name = platform?.name ?? view.platform
+  const adUrl = httpsListingUrl(view.listingUrl)
   const replyLink = platformReplyLink(view.platform, view.listingUrl)
 
   const run = async (body: Record<string, unknown>) => {
@@ -95,13 +96,8 @@ export function PlatformRow({ view, platform, onChanged }: PlatformRowProps) {
             I&apos;ve posted it
           </Button>
         )}
-        {(view.state === "live" || view.state === "take_down") && view.listingUrl && (
-          <a
-            href={view.listingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={linkButton}
-          >
+        {(view.state === "live" || view.state === "take_down") && adUrl && (
+          <a href={adUrl} target="_blank" rel="noopener noreferrer" className={linkButton}>
             <ExternalLink className="size-5" /> Open ad
           </a>
         )}

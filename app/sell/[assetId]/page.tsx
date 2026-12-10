@@ -9,19 +9,26 @@ import { SellHeader } from "@/components/sell/sell-header"
 import { useListings } from "@/components/sell/use-listings"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth-context"
+import { canManageListings, getDashboardPath } from "@/lib/auth/dashboard-path"
 import { groupListingsByItem } from "@/lib/marketplace/listing-groups"
+import type { MarketplaceListing } from "@/lib/marketplace/listing-store"
 import Link from "next/link"
-import { useParams } from "next/navigation"
-import { useMemo, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { useEffect, useMemo, useState } from "react"
 
 export default function SellItemPage() {
   const params = useParams<{ assetId: string }>()
   const assetId = decodeURIComponent(params?.assetId ?? "")
   const { user, isLoading: authLoading } = useAuth()
-  const { listings, platforms, platformName, loading, loadFailed, reload } = useListings(
-    Boolean(user)
-  )
+  const router = useRouter()
+  const allowed = !!user && canManageListings(user.role, user.responsibilities)
+  const { listings, platforms, platformName, loading, loadFailed, reload } = useListings(allowed)
   const [markSoldTarget, setMarkSoldTarget] = useState<MarkSoldTarget | null>(null)
+
+  useEffect(() => {
+    if (authLoading || !user || allowed) return
+    router.replace(getDashboardPath(user.id, user.role, user.responsibilities))
+  }, [authLoading, user, allowed, router])
 
   const itemListings = useMemo(
     () => listings.filter((l) => (l.assetId || l.id) === assetId),
@@ -40,11 +47,11 @@ export default function SellItemPage() {
     [itemListings, platformName]
   )
 
-  if (authLoading) {
+  if (authLoading || !allowed) {
     return <main className="bg-background min-h-dvh" aria-busy="true" />
   }
 
-  const first = itemListings[0]
+  const shown = item ? canonicalListing(itemListings, item.price) : undefined
 
   return (
     <main className="bg-background text-foreground min-h-dvh pb-16" data-testid="sell-item-page">
@@ -71,7 +78,7 @@ export default function SellItemPage() {
           </div>
         )}
 
-        {item && first && (
+        {item && shown && (
           <>
             <div className="flex items-center gap-4">
               <ItemPhoto src={item.photo} className="size-24" />
@@ -87,12 +94,16 @@ export default function SellItemPage() {
                 className="h-12 w-full text-base"
                 onClick={() => {
                   const liveAds = item.platforms.filter((p) => p.state === "live")
-                  const first = liveAds[0] ?? item.platforms[0]
+                  const channel = liveAds[0]
                   setMarkSoldTarget({
-                    listingId: first.listingId,
+                    ...(channel
+                      ? {
+                          listingId: channel.listingId,
+                          platformName: platformName(channel.platform),
+                        }
+                      : { platformName: "a private buyer" }),
                     assetId: item.assetId,
                     assetName: item.name,
-                    platformName: platformName(first.platform),
                     askingPrice: item.price,
                     listingOptions: liveAds.map((p) => ({
                       listingId: p.listingId,
@@ -131,11 +142,11 @@ export default function SellItemPage() {
             />
 
             <ItemDetailsCard
-              key={`${first.title}|${first.price}|${first.description}`}
+              key={`${shown.title}|${shown.price}|${shown.description}`}
               assetId={item.assetId}
-              title={first.title}
-              description={first.description}
-              price={first.price}
+              title={shown.title}
+              description={shown.description}
+              price={shown.price}
               sold={item.sold}
               onChanged={() => void reload()}
             />
@@ -149,5 +160,19 @@ export default function SellItemPage() {
         onSold={() => void reload()}
       />
     </main>
+  )
+}
+
+/** The ad whose price the header shows, preferring one that is live. */
+function canonicalListing(
+  listings: readonly MarketplaceListing[],
+  shownPrice: number
+): MarketplaceListing | undefined {
+  const atPrice = listings.filter((listing) => listing.price === shownPrice)
+  return (
+    atPrice.find((listing) => listing.status === "active") ??
+    atPrice[0] ??
+    listings.find((listing) => listing.status === "active") ??
+    listings[0]
   )
 }

@@ -146,7 +146,21 @@ describe("enquiries", () => {
       status: "new",
       createdAt: NOW,
     })
-    expect(result.value.listing.inquiries).toBe(1)
+    expect(result.value.listing.enquiries).toHaveLength(1)
+    expect(result.value.listing.inquiries).toBeUndefined()
+  })
+
+  it("does not replace a higher inquiry count", () => {
+    const result = addEnquiry(
+      listing({ inquiries: 7 }),
+      { listingId: "l1", buyerName: "Sipho", message: "" },
+      "e1",
+      NOW
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.listing.inquiries).toBe(7)
+    expect(result.value.listing.enquiries).toHaveLength(1)
   })
 
   it("updates an enquiry's status and refuses an unknown one", () => {

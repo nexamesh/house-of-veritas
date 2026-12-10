@@ -18,6 +18,7 @@ import { applySale, confirmRemoval, markSoldInputSchema } from "@/lib/marketplac
 import {
   addEnquiry,
   addEnquirySchema,
+  httpsUrl,
   applyItemEdit,
   confirmUpdated,
   editItemSchema,
@@ -95,7 +96,7 @@ const MARKETPLACE_PLATFORMS = {
     hasApi: true,
     configured: !!process.env.FACEBOOK_ACCESS_TOKEN,
   },
-  // No public API or seller feed (checked 2026-12). OLX South Africa closed in 2022.
+  // No seller API. The seller posts the ad by hand.
   junkmail: {
     name: "Junk Mail",
     url: "https://www.junkmail.co.za",
@@ -693,15 +694,33 @@ export const POST = withResponsibility("Marketplace")(async (request) => {
   }
 })
 
-// PUT - Update listing status
+// PUT - Update view and inquiry counts, or replace the ad link. Status changes
+// go through mark-sold so a sold item cannot be reopened from this route.
 export const PUT = withResponsibility("Marketplace")(async (request) => {
   try {
     const body = await request.json()
-    const { id, status, views, inquiries, listingUrl } = body
-
-    if (!id) {
-      return NextResponse.json({ error: "Listing ID required" }, { status: 400 })
+    const parsed = z
+      .object({
+        id: z.string().trim().min(1, "Listing ID required"),
+        status: z.unknown().optional(),
+        views: z.number().int().nonnegative().optional(),
+        inquiries: z.number().int().nonnegative().optional(),
+        listingUrl: httpsUrl.optional(),
+      })
+      .safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid listing update" },
+        { status: 400 }
+      )
     }
+    if (parsed.data.status !== undefined) {
+      return NextResponse.json(
+        { error: "Use It sold to record a sale. This update cannot change status." },
+        { status: 400 }
+      )
+    }
+    const { id, views, inquiries, listingUrl } = parsed.data
 
     const store = getListingStore()
     const listing = await store.get(id)
@@ -709,7 +728,6 @@ export const PUT = withResponsibility("Marketplace")(async (request) => {
       return NextResponse.json({ error: "Listing not found" }, { status: 404 })
     }
 
-    if (status) listing.status = status
     if (views !== undefined) listing.views = views
     if (inquiries !== undefined) listing.inquiries = inquiries
     if (listingUrl) listing.listingUrl = listingUrl

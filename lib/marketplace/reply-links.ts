@@ -5,12 +5,27 @@
 
 /** Turn a South African number as people type it into wa.me format (digits, country code). */
 export function toWhatsAppNumber(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "")
+  // 00 is the international prefix people type instead of +.
+  let raw = phone.trim()
+  if (raw.startsWith("00")) raw = `+${raw.slice(2)}`
+  const digits = raw.replace(/\D/g, "")
   if (/^0\d{9}$/.test(digits)) return `27${digits.slice(1)}`
   if (/^27\d{9}$/.test(digits)) return digits
-  // Other international numbers typed with a leading +.
-  if (phone.trim().startsWith("+") && /^\d{8,15}$/.test(digits)) return digits
+  // +27 082… keeps the national trunk 0. wa.me wants 27 and the nine-digit mobile.
+  if (/^270\d{9}$/.test(digits)) return `27${digits.slice(3)}`
+  if (raw.startsWith("+") && /^\d{8,15}$/.test(digits)) return digits
   return null
+}
+
+/** Ad links are only safe to put in href when they are https. */
+export function httpsListingUrl(url: string | undefined): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === "https:" ? url : null
+  } catch {
+    return null
+  }
 }
 
 export function whatsAppLink(phone: string, text: string): string | null {
@@ -59,5 +74,5 @@ const PLATFORM_INBOX: Record<string, string> = {
  * itself (buyers' messages are reachable from the ad page), else nothing.
  */
 export function platformReplyLink(platform: string, listingUrl?: string): string | null {
-  return PLATFORM_INBOX[platform] ?? listingUrl ?? null
+  return PLATFORM_INBOX[platform] ?? httpsListingUrl(listingUrl)
 }

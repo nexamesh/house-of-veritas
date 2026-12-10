@@ -5,17 +5,26 @@ import { StateChip } from "@/components/sell/platform-row"
 import { SellHeader } from "@/components/sell/sell-header"
 import { useListings } from "@/components/sell/use-listings"
 import { useAuth } from "@/lib/auth-context"
+import { canManageListings, getDashboardPath } from "@/lib/auth/dashboard-path"
 import { groupListingsByItem, type ItemListingGroup } from "@/lib/marketplace/listing-groups"
 import { ChevronRight, Package } from "lucide-react"
 import Link from "next/link"
-import { useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { useEffect, useMemo } from "react"
 
 export default function SellPage() {
   const { user, isLoading: authLoading, logout } = useAuth()
-  const { listings, platformName, loading, loadFailed, reload } = useListings(Boolean(user))
+  const router = useRouter()
+  const allowed = !!user && canManageListings(user.role, user.responsibilities)
+  const { listings, platformName, loading, loadFailed, reload } = useListings(allowed)
   const items = useMemo(() => groupListingsByItem(listings), [listings])
 
-  if (authLoading) {
+  useEffect(() => {
+    if (authLoading || !user || allowed) return
+    router.replace(getDashboardPath(user.id, user.role, user.responsibilities))
+  }, [authLoading, user, allowed, router])
+
+  if (authLoading || !allowed) {
     return <main className="bg-background min-h-dvh" aria-busy="true" />
   }
 
