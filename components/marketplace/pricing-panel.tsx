@@ -9,6 +9,7 @@ import { ApiError, apiFetch } from "@/lib/api-client"
 import {
   comparableSearchLinks,
   MAX_COMPARABLES,
+  MAX_HELPER_PRICE_RANDS,
   MAX_SCREENSHOTS,
   type Comparable,
   type PriceSuggestion,
@@ -71,6 +72,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
   const [suggesting, setSuggesting] = useState(false)
   const [suggestion, setSuggestion] = useState<PriceSuggestion | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [editingPrice, setEditingPrice] = useState<{ index: number; text: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const links = useMemo(() => comparableSearchLinks(query), [query])
   const room = MAX_COMPARABLES - comparables.length
@@ -111,10 +113,16 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
     }
   }
 
+  const helperCeilingMessage = `Price help only goes up to R${MAX_HELPER_PRICE_RANDS.toLocaleString("en-ZA")}.`
+
   function addManual() {
     const price = Number(manualPrice)
     if (!manualTitle.trim() || !Number.isFinite(price) || price < 1) {
       setError("Enter what the item is and its price in rand.")
+      return
+    }
+    if (price > MAX_HELPER_PRICE_RANDS) {
+      setError(helperCeilingMessage)
       return
     }
     setError(null)
@@ -127,12 +135,26 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
     setSuggestion(null)
   }
 
-  function updatePrice(index: number, value: string) {
-    const price = Number(value)
-    if (!Number.isFinite(price) || price < 1) return
-    setComparables((prev) =>
-      prev.map((c, i) => (i === index ? { ...c, priceCents: Math.round(price) * 100 } : c))
-    )
+  function changePrice(index: number, value: string) {
+    setEditingPrice({ index, text: value })
+    setSuggestion(null)
+  }
+
+  function commitPrice(index: number) {
+    if (editingPrice?.index !== index) return
+    const price = Number(editingPrice.text)
+    if (!Number.isFinite(price) || price < 1) {
+      setEditingPrice(null)
+      return
+    }
+    if (price > MAX_HELPER_PRICE_RANDS) {
+      setError(helperCeilingMessage)
+      setEditingPrice(null)
+      return
+    }
+    const priceCents = Math.round(price) * 100
+    setComparables((prev) => prev.map((c, i) => (i === index ? { ...c, priceCents } : c)))
+    setEditingPrice(null)
     setSuggestion(null)
   }
 
@@ -269,8 +291,13 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
                 <Input
                   type="number"
                   inputMode="numeric"
-                  defaultValue={Math.round(c.priceCents / 100)}
-                  onBlur={(e) => updatePrice(index, e.target.value)}
+                  value={
+                    editingPrice?.index === index
+                      ? editingPrice.text
+                      : String(Math.round(c.priceCents / 100))
+                  }
+                  onChange={(e) => changePrice(index, e.target.value)}
+                  onBlur={() => commitPrice(index)}
                   disabled={busy}
                   className="h-8 w-24 border-white/10 bg-white/5"
                   aria-label={`Price of ${c.title}`}

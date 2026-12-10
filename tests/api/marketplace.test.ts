@@ -292,6 +292,117 @@ describe("/api/marketplace price help", () => {
     expect(sluiceCalls[0]).toContain("R3200")
   })
 
+  it("sends the newest same-category sales and skips amounts that are not a real price", async () => {
+    const { rows } = installFakeBaserowTable("502")
+    for (let i = 0; i < 16; i++) {
+      rows.push({
+        id: 1000 + i,
+        "Record ID": `sale_${i}`,
+        Data: JSON.stringify({
+          id: `sale_${i}`,
+          name: i === 0 ? "OldestSale" : i === 15 ? "NewestSale" : `Sale${i}`,
+          category: "outdoor_furniture",
+          saleStatus: "sold",
+          saleAmountCents: 1_000 * (i + 1),
+          soldAt: `2020-01-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
+        }),
+      })
+    }
+    rows.push({
+      id: 1100,
+      "Record ID": "zero",
+      Data: JSON.stringify({
+        id: "zero",
+        name: "ZeroSale",
+        category: "outdoor_furniture",
+        saleStatus: "sold",
+        saleAmountCents: 0,
+        soldAt: "2024-01-01T00:00:00Z",
+      }),
+    })
+    const realFetch = globalThis.fetch
+    const sluiceCalls: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (!url.startsWith("https://litellm.sluice.example")) return realFetch(input, init)
+        sluiceCalls.push(String(init?.body))
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    quickSaleRands: 1,
+                    fairRands: 2,
+                    bestCaseRands: 3,
+                    confidence: "low",
+                    reasoning: "Enough history.",
+                  }),
+                },
+              },
+            ],
+          })
+        )
+      })
+    )
+    const { POST } = await loadRoute()
+    const res = await POST(post({ action: "suggest-price", item, comparables: [] }))
+    expect(res.status).toBe(200)
+    expect((await res.json()).summary.pastSales).toBe(15)
+    expect(sluiceCalls[0]).toContain("NewestSale")
+    expect(sluiceCalls[0]).not.toContain("OldestSale")
+    expect(sluiceCalls[0]).not.toContain("ZeroSale")
+  })
+
+  it("still suggests a price when the asking price is above the helper ceiling", async () => {
+    installFakeBaserowTable("502")
+    const realFetch = globalThis.fetch
+    const sluiceCalls: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (!url.startsWith("https://litellm.sluice.example")) return realFetch(input, init)
+        sluiceCalls.push(String(init?.body))
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    quickSaleRands: 1,
+                    fairRands: 2,
+                    bestCaseRands: 3,
+                    confidence: "low",
+                    reasoning: "Ignored the huge ask.",
+                  }),
+                },
+              },
+            ],
+          })
+        )
+      })
+    )
+    const { POST } = await loadRoute()
+    const res = await POST(
+      post({
+        action: "suggest-price",
+        item: { ...item, askingPriceCents: 600_000_000 },
+        comparables: [
+          { title: "Huge", priceCents: 600_000_000, source: "manual" },
+          { title: "Ok", priceCents: 1_000, source: "manual" },
+        ],
+      })
+    )
+    expect(res.status).toBe(200)
+    expect((await res.json()).summary.comparables).toBe(1)
+    expect(sluiceCalls[0]).toContain("Ok")
+    expect(sluiceCalls[0]).not.toContain("Huge")
+    expect(sluiceCalls[0]).not.toContain("sellersCurrentAsk")
+  })
+
   it("answers 503 when the model output cannot be trusted", async () => {
     installFakeBaserowTable("502")
     const realFetch = globalThis.fetch

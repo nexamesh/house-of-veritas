@@ -22,6 +22,7 @@ import {
 } from "@/lib/integrations/sluice-pricing"
 import {
   comparableListSchema,
+  omitPricesAboveHelperCeiling,
   pricingItemSchema,
   screenshotListSchema,
   type PastSale,
@@ -164,7 +165,17 @@ function priceHelpUnavailable() {
 
 const MAX_PAST_SALES = 15
 
-/** Our own completed sales, same category first: the best evidence the model gets. */
+function usableSaleCents(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 1
+}
+
+function soldAtMillis(soldAt: string | undefined): number {
+  if (!soldAt) return Number.NEGATIVE_INFINITY
+  const parsed = Date.parse(soldAt)
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY
+}
+
+/** Our own completed sales: same category first, then the newest sale. */
 async function loadPastSales(category?: string): Promise<PastSale[]> {
   let assets: Asset[]
   try {
@@ -177,8 +188,12 @@ async function loadPastSales(category?: string): Promise<PastSale[]> {
     return []
   }
   return assets
-    .filter((a) => a.saleStatus === "sold" && typeof a.saleAmountCents === "number")
-    .sort((a, b) => Number(b.category === category) - Number(a.category === category))
+    .filter((a) => a.saleStatus === "sold" && usableSaleCents(a.saleAmountCents))
+    .sort((a, b) => {
+      const categoryRank = Number(b.category === category) - Number(a.category === category)
+      if (categoryRank !== 0) return categoryRank
+      return soldAtMillis(b.soldAt) - soldAtMillis(a.soldAt)
+    })
     .slice(0, MAX_PAST_SALES)
     .map((a) => ({
       name: a.name,
@@ -294,9 +309,19 @@ export const POST = withRole("admin")(async (request) => {
     }
 
     if (action === "suggest-price") {
+      const candidate = body as {
+        item?: { purchasePriceCents?: number; askingPriceCents?: number }
+        comparables?: Array<{ priceCents?: unknown }>
+      }
+      const capped = candidate.item
+        ? omitPricesAboveHelperCeiling({
+            item: candidate.item,
+            comparables: Array.isArray(candidate.comparables) ? candidate.comparables : [],
+          })
+        : null
       const parsed = z
         .object({ item: pricingItemSchema, comparables: comparableListSchema.default([]) })
-        .safeParse(body)
+        .safeParse(capped ? { ...body, item: capped.item, comparables: capped.comparables } : body)
       if (!parsed.success) {
         return NextResponse.json({ error: "Invalid price request" }, { status: 400 })
       }

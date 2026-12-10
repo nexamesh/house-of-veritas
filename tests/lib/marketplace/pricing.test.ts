@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest"
 import {
   comparableSearchLinks,
+  omitPricesAboveHelperCeiling,
   parseExtractedComparables,
   parseModelJson,
   parsePriceSuggestion,
   screenshotListSchema,
 } from "@/lib/marketplace/pricing"
+
+describe("omitPricesAboveHelperCeiling", () => {
+  it("drops an asking price and a comparable above R5,000,000", () => {
+    const result = omitPricesAboveHelperCeiling({
+      item: { askingPriceCents: 600_000_000, purchasePriceCents: 100 },
+      comparables: [
+        { title: "Huge", priceCents: 600_000_000 },
+        { title: "Ok", priceCents: 1_000 },
+      ],
+    })
+    expect(result.item.askingPriceCents).toBeUndefined()
+    expect(result.item.purchasePriceCents).toBe(100)
+    expect(result.comparables.map((c) => c.title)).toEqual(["Ok"])
+  })
+})
 
 describe("comparableSearchLinks", () => {
   it("builds encoded search links for each platform", () => {

@@ -15,7 +15,35 @@ export const MAX_SCREENSHOTS = 6
 /** Base64 data URL length cap per screenshot (~4.5MB of image bytes). */
 export const MAX_SCREENSHOT_DATA_URL_LENGTH = 6_000_000
 /** Highest price the helper will accept or suggest: R5 million, in cents. */
-const MAX_PRICE_CENTS = 500_000_000
+export const MAX_PRICE_CENTS = 500_000_000
+export const MAX_HELPER_PRICE_RANDS = MAX_PRICE_CENTS / 100
+
+/**
+ * The helper's ceiling is below the listing form's. Drop optional prices and
+ * comparables above it so one large ask does not fail the whole suggestion.
+ */
+export function omitPricesAboveHelperCeiling<T extends { priceCents?: unknown }>(input: {
+  item: { purchasePriceCents?: number; askingPriceCents?: number }
+  comparables: readonly T[]
+}): {
+  item: { purchasePriceCents?: number; askingPriceCents?: number }
+  comparables: T[]
+} {
+  const item = { ...input.item }
+  if (item.purchasePriceCents !== undefined && item.purchasePriceCents > MAX_PRICE_CENTS) {
+    delete item.purchasePriceCents
+  }
+  if (item.askingPriceCents !== undefined && item.askingPriceCents > MAX_PRICE_CENTS) {
+    delete item.askingPriceCents
+  }
+  return {
+    item,
+    comparables: input.comparables.filter((comparable) => {
+      const cents = comparable.priceCents
+      return typeof cents !== "number" || !Number.isFinite(cents) || cents <= MAX_PRICE_CENTS
+    }),
+  }
+}
 
 export interface ComparableSearchLink {
   platform: string

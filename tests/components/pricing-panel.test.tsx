@@ -117,6 +117,46 @@ describe("PricingPanel", () => {
     expect(screen.queryByTestId("price-suggestion")).not.toBeInTheDocument()
   })
 
+  it("rejects a manual price above the helper ceiling", async () => {
+    const user = userEvent.setup()
+    render(<PricingPanel item={item} onUsePrice={() => {}} />)
+    await user.type(screen.getByLabelText("Similar item"), "Estate")
+    await user.type(screen.getByLabelText("Its price in rand"), "6000000")
+    await user.click(screen.getByRole("button", { name: "Add similar item" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(/R5[,\s]000[,\s]000/)
+    expect(screen.queryByTestId("comparable-list")).not.toBeInTheDocument()
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it("writes a fractional rand back as whole rands before suggesting", async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiFetch).mockResolvedValue({
+      data: {
+        quickSaleCents: 1_200,
+        fairCents: 1_300,
+        bestCaseCents: 1_400,
+        confidence: "low",
+        reasoning: "Rounded.",
+      },
+    })
+    render(<PricingPanel item={item} onUsePrice={() => {}} />)
+    await user.type(screen.getByLabelText("Similar item"), "Weber Spirit")
+    await user.type(screen.getByLabelText("Its price in rand"), "1000")
+    await user.click(screen.getByRole("button", { name: "Add similar item" }))
+
+    const price = screen.getByLabelText("Price of Weber Spirit")
+    await user.clear(price)
+    await user.type(price, "12.5")
+    await user.tab()
+
+    expect(price).toHaveValue(13)
+    await user.click(screen.getByTestId("suggest-price-btn"))
+    const suggestBody = vi.mocked(apiFetch).mock.calls[0][1]?.body as {
+      comparables: Array<{ priceCents: number }>
+    }
+    expect(suggestBody.comparables[0].priceCents).toBe(1_300)
+  })
+
   it("rejects non-image screenshots without calling the server", async () => {
     const user = userEvent.setup({ applyAccept: false })
     render(<PricingPanel item={item} onUsePrice={() => {}} />)

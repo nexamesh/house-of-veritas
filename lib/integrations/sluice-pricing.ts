@@ -56,8 +56,6 @@ async function callSluice(call: SluiceCall): Promise<unknown> {
         ],
         max_tokens: call.maxTokens,
         temperature: 0.1,
-        // Sluice request-metadata contract (ADR 10/17): app and agent are required;
-        // app/agent/workflow/stage are low-cardinality labels, request_id is not.
         metadata: {
           app: "house-of-veritas",
           agent: call.agent,
