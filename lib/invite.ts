@@ -288,13 +288,14 @@ export async function sendInvite(
   baseUrl: string
 ): Promise<{ sent: boolean; error?: string; inviteLink?: string; channels?: string[] }> {
   try {
-    const token = await createInviteToken(userId)
     const user = await findUserByIdAsync(userId)
     if (!user) return { sent: false, error: "User not found" }
 
-    const link = `${baseUrl}/onboarding/invite?token=${encodeURIComponent(token)}`
-    const title = "House of Veritas – Complete Your Onboarding"
-    const message = `Welcome! Click to complete your onboarding: ${link}`
+    // Sign-in is Mystira OIDC, matched on the invited email, so no token is needed.
+    // The old /onboarding/invite?token= page was never built and 404'd.
+    const link = `${baseUrl}/?login=true`
+    const title = "House of Veritas – You're invited"
+    const message = `Welcome! Sign in with this email address to get started: ${link}`
 
     const channels: ("email" | "sms" | "in_app")[] = ["in_app"]
     if (user.email) channels.unshift("email")
