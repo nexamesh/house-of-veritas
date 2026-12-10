@@ -43,6 +43,7 @@ import { apiFetch } from "@/lib/api-client"
 import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/mark-sold-dialog"
 import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
 import { PhotoPicker } from "@/components/photo-picker"
+import { PricingPanel } from "@/components/marketplace/pricing-panel"
 
 interface MarketplaceListing {
   id: string
@@ -84,6 +85,7 @@ interface Asset {
   brand?: string
   model?: string
   currentValue?: number
+  purchasePrice?: number
   salePrice?: number
   saleStatus: string
   photos?: string[]
@@ -693,6 +695,22 @@ export default function MarketplacePage() {
                   className="border-white/10 bg-white/5"
                 />
               </div>
+
+              {selectedAsset && (
+                <PricingPanel
+                  item={{
+                    name: selectedAsset.name,
+                    category: selectedAsset.category,
+                    condition: selectedAsset.condition,
+                    brand: selectedAsset.brand,
+                    model: selectedAsset.model,
+                    description: selectedAsset.description,
+                    purchasePrice: selectedAsset.purchasePrice,
+                    askingPrice: Number(listingPrice) || undefined,
+                  }}
+                  onUsePrice={(price) => setListingPrice(String(price))}
+                />
+              )}
 
               <PhotoPicker
                 key={photoSession}
