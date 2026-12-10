@@ -224,8 +224,9 @@ function invalid(error: z.ZodError) {
   )
 }
 
-// GET - List marketplace listings or get platforms. Listings carry buyer names and
-// phone numbers, so only listing managers (and admins) may read them.
+// GET - List marketplace listings or get platforms. Listings include prices,
+// photos, ad URLs and contact details (buyer names and phone numbers), so this is
+// the same Marketplace gate as the writes. Admins still bypass withResponsibility.
 export const GET = withResponsibility("Marketplace")(async (request) => {
   try {
     return await listListings(request)
