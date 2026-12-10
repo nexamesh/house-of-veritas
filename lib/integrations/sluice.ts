@@ -85,7 +85,9 @@ export async function identifyInventoryBatchWithSluice(
     return { aiPowered: false, suggestions: images.map(fallbackSuggestion) }
   }
 
-  const endpoint = process.env.SLUICE_INVENTORY_IDENTIFY_URL || `${baseUrl.replace(/\/$/, "")}/api/inventory/identify-batch`
+  const endpoint =
+    process.env.SLUICE_INVENTORY_IDENTIFY_URL ||
+    `${baseUrl.replace(/\/$/, "")}/api/inventory/identify-batch`
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 8000)
 
@@ -130,7 +132,7 @@ export async function identifyInventoryBatchWithSluice(
   }
 }
 
-function getSluiceCompletionText(value: unknown): string | null {
+export function getSluiceCompletionText(value: unknown): string | null {
   if (typeof value === "string") return value
   if (!Array.isArray(value)) return null
 

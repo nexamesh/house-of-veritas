@@ -14,7 +14,18 @@ import { z } from "zod"
 import { logger } from "@/lib/logger"
 import { MarketplaceStoreError } from "@/lib/repositories/marketplace-repository"
 import { getListingStore, type MarketplaceListing } from "@/lib/marketplace/listing-store"
-import { getAssetStore } from "@/lib/assets/asset-store"
+import { getAssetStore, type Asset } from "@/lib/assets/asset-store"
+import {
+  extractComparablesFromScreenshots,
+  isSluicePricingConfigured,
+  suggestListingPrice,
+} from "@/lib/integrations/sluice-pricing"
+import {
+  comparableListSchema,
+  pricingItemSchema,
+  screenshotListSchema,
+  type PastSale,
+} from "@/lib/marketplace/pricing"
 import { applySale, confirmRemoval, markSoldInputSchema } from "@/lib/marketplace/sale"
 
 // Initialize marketplace service with environment configs
@@ -144,6 +155,40 @@ const listingPackSchema = z.object({
     .default([...LISTING_PACK_PLATFORMS]),
 })
 
+function priceHelpUnavailable() {
+  return NextResponse.json(
+    { error: "Price help is unavailable right now. Set the price yourself or try again later." },
+    { status: 503 }
+  )
+}
+
+const MAX_PAST_SALES = 15
+
+/** Our own completed sales, same category first: the best evidence the model gets. */
+async function loadPastSales(category?: string): Promise<PastSale[]> {
+  let assets: Asset[]
+  try {
+    assets = await getAssetStore().list()
+  } catch (error: unknown) {
+    // Past sales only sharpen the estimate; pricing still works without them.
+    logger.warn("Past sales unavailable for pricing", {
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return []
+  }
+  return assets
+    .filter((a) => a.saleStatus === "sold" && typeof a.saleAmountCents === "number")
+    .sort((a, b) => Number(b.category === category) - Number(a.category === category))
+    .slice(0, MAX_PAST_SALES)
+    .map((a) => ({
+      name: a.name,
+      category: a.category,
+      condition: a.condition,
+      saleAmountCents: a.saleAmountCents as number,
+      soldAt: a.soldAt,
+    }))
+}
+
 function storeUnavailable() {
   return NextResponse.json({ error: "Listing storage is unavailable" }, { status: 503 })
 }
@@ -231,6 +276,44 @@ export const POST = withRole("admin")(async (request) => {
     }
 
     // Build ready-to-paste text, price and photo list per platform
+    if (action === "parse-comparables") {
+      const parsed = z.object({ screenshots: screenshotListSchema }).safeParse(body)
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "Upload 1 to 6 JPEG, PNG or WebP screenshots" },
+          { status: 400 }
+        )
+      }
+      if (!isSluicePricingConfigured()) return priceHelpUnavailable()
+      const comparables = await extractComparablesFromScreenshots(parsed.data.screenshots)
+      if (comparables === null) return priceHelpUnavailable()
+      return NextResponse.json({
+        data: { comparables },
+        summary: { found: comparables.length },
+      })
+    }
+
+    if (action === "suggest-price") {
+      const parsed = z
+        .object({ item: pricingItemSchema, comparables: comparableListSchema.default([]) })
+        .safeParse(body)
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid price request" }, { status: 400 })
+      }
+      if (!isSluicePricingConfigured()) return priceHelpUnavailable()
+      const pastSales = await loadPastSales(parsed.data.item.category)
+      const suggestion = await suggestListingPrice({
+        item: parsed.data.item,
+        comparables: parsed.data.comparables,
+        pastSales,
+      })
+      if (suggestion === null) return priceHelpUnavailable()
+      return NextResponse.json({
+        data: suggestion,
+        summary: { comparables: parsed.data.comparables.length, pastSales: pastSales.length },
+      })
+    }
+
     if (action === "listing-pack") {
       const parsed = listingPackSchema.safeParse(body)
       if (!parsed.success) {
