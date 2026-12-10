@@ -156,7 +156,10 @@ function storeUnavailable() {
 }
 
 function invalid(error: z.ZodError) {
-  return NextResponse.json({ error: error.issues[0]?.message ?? "Invalid request" }, { status: 400 })
+  return NextResponse.json(
+    { error: error.issues[0]?.message ?? "Invalid request" },
+    { status: 400 }
+  )
 }
 
 // GET - List marketplace listings or get platforms. Listings carry buyer names and
