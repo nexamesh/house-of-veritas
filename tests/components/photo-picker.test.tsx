@@ -71,6 +71,44 @@ describe("PhotoPicker", () => {
     await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false))
   })
 
+  it("ignores a batch that finishes after the picker closed", async () => {
+    const user = userEvent.setup()
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)) as ReturnType<typeof apiFetch>
+    )
+    const onChange = vi.fn()
+    const onUploadingChange = vi.fn()
+    const { unmount } = render(
+      <PhotoPicker value={[]} onChange={onChange} onUploadingChange={onUploadingChange} />
+    )
+
+    await user.upload(screen.getByTestId("photo-picker-input"), image("a.jpg"))
+    unmount()
+    finish({ success: true, file: { url: "/api/files/serve?id=late" } })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onUploadingChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("ignores a batch that finishes after switching to another asset", async () => {
+    const user = userEvent.setup()
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)) as ReturnType<typeof apiFetch>
+    )
+    const onChange = vi.fn()
+    const { rerender } = render(<PhotoPicker value={[]} onChange={onChange} assetId="asset_a" />)
+
+    await user.upload(screen.getByTestId("photo-picker-input"), image("a.jpg"))
+    rerender(<PhotoPicker value={[]} onChange={onChange} assetId="asset_b" />)
+    finish({ success: true, file: { url: "/api/files/serve?id=from-a" } })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it("rejects non-images and oversized files without uploading them", async () => {
     const user = userEvent.setup({ applyAccept: false })
     render(<Harness />)

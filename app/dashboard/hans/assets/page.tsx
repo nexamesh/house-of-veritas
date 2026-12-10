@@ -238,6 +238,7 @@ export default function AssetsPage() {
   }
 
   const resetForm = () => {
+    setPhotosUploading(false)
     setFormData({
       name: "",
       description: "",
@@ -297,6 +298,7 @@ export default function AssetsPage() {
   }
 
   const openEditDialog = (asset: Asset) => {
+    setPhotosUploading(false)
     setEditingAsset(asset)
     setFormData({
       name: asset.name,
@@ -354,6 +356,8 @@ export default function AssetsPage() {
             open={isAddDialogOpen}
             onOpenChange={(open) => {
               setIsAddDialogOpen(open)
+              // A new or closed editing session never inherits another's upload state.
+              setPhotosUploading(false)
               if (!open) {
                 setEditingAsset(null)
                 resetForm()

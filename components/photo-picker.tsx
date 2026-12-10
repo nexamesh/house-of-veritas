@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import { ImageIcon, Loader2, Star, Upload, X } from "lucide-react"
 import { apiFetch } from "@/lib/api-client"
@@ -58,6 +58,15 @@ export function PhotoPicker({
   const [uploading, setUploading] = useState(0)
   const [errors, setErrors] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
+  // Bumped when the picker unmounts (dialog closed) or moves to another asset, so a
+  // batch still uploading from an earlier session can't write into the new one.
+  const sessionRef = useRef(0)
+  useEffect(() => {
+    const session = sessionRef
+    return () => {
+      session.current += 1
+    }
+  }, [assetId])
   const remaining = Math.max(0, max - value.length)
 
   async function handleFiles(fileList: FileList | null) {
@@ -79,6 +88,7 @@ export function PhotoPicker({
     setErrors(problems)
     if (accepted.length === 0) return
 
+    const session = sessionRef.current
     setUploading(accepted.length)
     onUploadingChange?.(true)
     const uploaded: string[] = []
@@ -98,9 +108,11 @@ export function PhotoPicker({
       } catch {
         problems.push(`${file.name}: upload failed`)
       }
+      if (session !== sessionRef.current) return
       setUploading((n) => n - 1)
     }
 
+    if (session !== sessionRef.current) return
     setErrors([...problems])
     if (uploaded.length) onChange([...value, ...uploaded])
     onUploadingChange?.(false)

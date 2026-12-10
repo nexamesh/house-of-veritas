@@ -151,11 +151,18 @@ describe("/api/marketplace persistence", () => {
       post({
         action: "auto-publish",
         ...autoPublishBody,
-        photos: ["/api/files/serve?id=private", "https://cdn.example.com/public.jpg"],
+        photos: [
+          "/api/files/serve?id=private",
+          "https://cdn.example.com/public.jpg",
+          "HTTPS://cdn.example.com/upper.jpg",
+        ],
       })
     )
 
-    expect(publish.mock.calls[0][0].images).toEqual(["https://cdn.example.com/public.jpg"])
+    expect(publish.mock.calls[0][0].images).toEqual([
+      "https://cdn.example.com/public.jpg",
+      "HTTPS://cdn.example.com/upper.jpg",
+    ])
     publish.mockRestore()
   })
 
