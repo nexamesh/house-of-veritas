@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { ZodError, z } from "zod"
 import { withRole } from "@/lib/auth/rbac"
 import { logger } from "@/lib/logger"
-import { getAllUsersWithManagement } from "@/lib/user-management"
+import { RESPONSIBILITIES } from "@/lib/access-config"
+import { getAllUsersWithManagement, updateUserManagement } from "@/lib/user-management"
 import { UserAlreadyExistsError, createUserAsync } from "@/lib/users"
 
 export const GET = withRole("admin")(async () => {
@@ -22,6 +23,9 @@ const createUserSchema = z.object({
   color: z.string().trim().min(1).max(30).optional(),
   icon: z.string().trim().min(1).max(8).optional(),
   specialty: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
+  // Feature access, incl. admin-only Marketplace. Applied in the same request so
+  // a failure cannot leave a created user the admin cannot finish adding.
+  responsibilities: z.array(z.enum(RESPONSIBILITIES)).max(RESPONSIBILITIES.length).optional(),
 })
 
 export const POST = withRole("admin")(async (request, context) => {
@@ -33,14 +37,23 @@ export const POST = withRole("admin")(async (request, context) => {
   }
 
   try {
-    const input = createUserSchema.parse(body)
+    const { responsibilities, ...input } = createUserSchema.parse(body)
     const user = await createUserAsync(input)
     logger.info("User created via admin API", {
       createdBy: context.userId,
       newUserId: user.id,
       role: user.role,
     })
-    return NextResponse.json({ user }, { status: 201 })
+    let responsibilitiesSaved = true
+    if (responsibilities) {
+      // updateUserManagement returns null when no database is configured.
+      const updated = await updateUserManagement(user.id, { responsibilities })
+      responsibilitiesSaved = updated != null
+      if (!responsibilitiesSaved) {
+        logger.warn("User created but responsibilities were not saved", { newUserId: user.id })
+      }
+    }
+    return NextResponse.json({ user, responsibilitiesSaved }, { status: 201 })
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(

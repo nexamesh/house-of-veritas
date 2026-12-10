@@ -37,10 +37,77 @@ import {
   Copy,
 } from "lucide-react"
 import { logger } from "@/lib/logger"
-import { apiFetch } from "@/lib/api-client"
+import { apiFetch, ApiError } from "@/lib/api-client"
 import type { UserWithManagement, UserStatus, OnboardingStatus } from "@/lib/user-management"
 import type { UserRole } from "@/lib/users"
 import { EmployeesPage } from "@/components/shared/employees-page"
+import { RESPONSIBILITIES, getDefaultResponsibilities } from "@/lib/access-config"
+
+const ADDABLE_ROLES: UserRole[] = ["resident", "operator", "employee"]
+
+interface NewPersonForm {
+  name: string
+  email: string
+  role: UserRole
+  phone: string
+  responsibilities: string[]
+}
+
+const EMPTY_NEW_PERSON: NewPersonForm = {
+  name: "",
+  email: "",
+  role: "resident",
+  phone: "",
+  responsibilities: getDefaultResponsibilities("resident"),
+}
+
+/** Turn the server's reason into something an admin can act on (apiFetch only says "409"). */
+function describeAddError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409) return "A person with this email already exists."
+    const body = error.body as { error?: string; issues?: string[] } | undefined
+    if (body?.issues?.length) return `Please check: ${body.issues.join(", ")}.`
+    if (body?.error) return body.error
+  }
+  return "Could not add this person. Please try again."
+}
+
+/** Toggle chips instead of free text, so a typo can never silently drop a grant. */
+function ResponsibilityPicker({
+  value,
+  onChange,
+}: {
+  value: string[]
+  onChange: (next: string[]) => void
+}) {
+  const toggle = (r: string) =>
+    onChange(value.includes(r) ? value.filter((v) => v !== r) : [...value, r])
+  // Legacy free-text values must stay visible and removable, not silently kept.
+  const known = RESPONSIBILITIES as readonly string[]
+  const options = [...RESPONSIBILITIES, ...value.filter((v) => !known.includes(v))]
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Responsibilities">
+      {options.map((r) => {
+        const on = value.includes(r)
+        return (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={on}
+            onClick={() => toggle(r)}
+            className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+              on
+                ? "border-blue-400/60 bg-blue-500/20 text-blue-100"
+                : "border-white/15 bg-white/5 text-white/60 hover:bg-white/10"
+            }`}
+          >
+            {r}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 const STATUS_LABELS: Record<UserStatus, string> = {
   active: "Active",
@@ -76,6 +143,11 @@ export default function HansTeamPage() {
     inviteLink: string
     channels?: string[]
   } | null>(null)
+
+  const [showAddDialog, setShowAddDialog] = useState(false)
+  const [newPerson, setNewPerson] = useState<NewPersonForm>(EMPTY_NEW_PERSON)
+  const [addError, setAddError] = useState<string | null>(null)
+  const [addNotice, setAddNotice] = useState<string | null>(null)
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -174,6 +246,36 @@ export default function HansTeamPage() {
     }
   }
 
+  const handleAdd = async () => {
+    setAddError(null)
+    setProcessing(true)
+    try {
+      // One request: identity and responsibilities (incl. admin-only Marketplace)
+      // are saved together, so a retry can never hit "email already exists".
+      const result = await apiFetch<{ responsibilitiesSaved?: boolean }>("/api/users", {
+        method: "POST",
+        body: {
+          name: newPerson.name,
+          email: newPerson.email,
+          role: newPerson.role,
+          responsibilities: newPerson.responsibilities,
+          ...(newPerson.phone.trim() ? { phone: newPerson.phone } : {}),
+        },
+        label: "CreateUser",
+      })
+      setShowAddDialog(false)
+      setNewPerson(EMPTY_NEW_PERSON)
+      await fetchUsers()
+      if (result.responsibilitiesSaved === false) {
+        setAddNotice("Person added, but their responsibilities were not saved. Use Edit to set them.")
+      }
+    } catch (error) {
+      setAddError(describeAddError(error))
+    } finally {
+      setProcessing(false)
+    }
+  }
+
   const openEdit = (user: UserWithManagement) => {
     setSelectedUser(user)
     setEditForm({
@@ -257,11 +359,25 @@ export default function HansTeamPage() {
             )}
 
             <Card className="border-white/10 bg-[#0d0d12]/80">
-              <CardHeader>
-                <CardTitle className="text-white">Platform Users</CardTitle>
-                <CardDescription className="text-white/60">
-                  Auth accounts, roles, onboarding, offboarding
-                </CardDescription>
+              <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="text-white">Platform Users</CardTitle>
+                  <CardDescription className="text-white/60">
+                    Auth accounts, roles, onboarding, offboarding
+                  </CardDescription>
+                </div>
+                <Button
+                  data-testid="add-person"
+                  onClick={() => {
+                    setAddError(null)
+                    setAddNotice(null)
+                    setNewPerson(EMPTY_NEW_PERSON)
+                    setShowAddDialog(true)
+                  }}
+                >
+                  <UserPlus className="mr-2 h-4 w-4" />
+                  Add person
+                </Button>
               </CardHeader>
               <CardContent>
                 {loading ? (
@@ -375,6 +491,119 @@ export default function HansTeamPage() {
           </TabsContent>
         </Tabs>
 
+        {addNotice && (
+          <p role="status" className="text-sm text-amber-300">
+            {addNotice}
+          </p>
+        )}
+
+        <Dialog
+          open={showAddDialog}
+          // Ignore close requests mid-save so an in-flight add can't report into a hidden dialog.
+          onOpenChange={(open) => {
+            if (!processing) setShowAddDialog(open)
+          }}
+        >
+          <DialogContent className="max-w-md border-white/10 bg-[#0d0d12] text-white">
+            <DialogHeader>
+              <DialogTitle>Add person</DialogTitle>
+              <DialogDescription className="text-white/60">
+                They can sign in as soon as you save, using this email. Marketplace is only granted
+                here, by an admin.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <Label htmlFor="add-name" className="text-white/80">
+                  Name
+                </Label>
+                <Input
+                  id="add-name"
+                  className="border-white/10 bg-white/5"
+                  value={newPerson.name}
+                  onChange={(e) => setNewPerson((p) => ({ ...p, name: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="add-email" className="text-white/80">
+                  Sign-in email
+                </Label>
+                <Input
+                  id="add-email"
+                  type="email"
+                  className="border-white/10 bg-white/5"
+                  value={newPerson.email}
+                  onChange={(e) => setNewPerson((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="name@example.com"
+                />
+              </div>
+              <div>
+                <Label htmlFor="add-phone" className="text-white/80">
+                  Phone (optional)
+                </Label>
+                <Input
+                  id="add-phone"
+                  className="border-white/10 bg-white/5"
+                  value={newPerson.phone}
+                  onChange={(e) => setNewPerson((p) => ({ ...p, phone: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label className="text-white/80">Role</Label>
+                <Select
+                  value={newPerson.role}
+                  onValueChange={(v) =>
+                    // Changing role resets to that role's defaults; Marketplace is re-ticked by hand.
+                    setNewPerson((p) => ({
+                      ...p,
+                      role: v as UserRole,
+                      responsibilities: getDefaultResponsibilities(v as UserRole),
+                    }))
+                  }
+                >
+                  <SelectTrigger className="border-white/10 bg-white/5">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ADDABLE_ROLES.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="mb-2 block text-white/80">Responsibilities</Label>
+                <ResponsibilityPicker
+                  value={newPerson.responsibilities}
+                  onChange={(next) => setNewPerson((p) => ({ ...p, responsibilities: next }))}
+                />
+              </div>
+              {addError && (
+                <p role="alert" className="text-sm text-red-400">
+                  {addError}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={processing}
+                onClick={() => setShowAddDialog(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAdd}
+                disabled={processing || !newPerson.name.trim() || !newPerson.email.trim()}
+              >
+                {processing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add person"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
           <DialogContent className="max-w-md border-white/10 bg-[#0d0d12] text-white">
             <DialogHeader>
@@ -431,20 +660,10 @@ export default function HansTeamPage() {
                 </Select>
               </div>
               <div>
-                <Label className="text-white/80">Responsibilities (comma-separated)</Label>
-                <Input
-                  className="border-white/10 bg-white/5"
-                  value={(editForm.responsibilities || []).join(", ")}
-                  onChange={(e) =>
-                    setEditForm((f) => ({
-                      ...f,
-                      responsibilities: e.target.value
-                        .split(",")
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    }))
-                  }
-                  placeholder="e.g. Gardening, Workshop, Documents"
+                <Label className="mb-2 block text-white/80">Responsibilities</Label>
+                <ResponsibilityPicker
+                  value={editForm.responsibilities || []}
+                  onChange={(next) => setEditForm((f) => ({ ...f, responsibilities: next }))}
                 />
               </div>
             </div>

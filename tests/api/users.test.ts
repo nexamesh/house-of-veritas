@@ -91,7 +91,7 @@ describe("POST /api/users", () => {
 
     expect(response.status).toBe(201)
     const data = await response.json()
-    expect(data).toEqual({ user: created })
+    expect(data).toEqual({ user: created, responsibilitiesSaved: true })
     expect(createUserAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "new.operator@example.com",
