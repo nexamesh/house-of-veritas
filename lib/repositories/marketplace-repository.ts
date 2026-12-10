@@ -2,9 +2,11 @@
  * Persistence for marketplace listings and sale-tracked assets.
  *
  * Both collections used to live in module-level arrays inside their API routes,
- * so every restart or redeploy wiped them. This module stores them in Baserow,
- * which the estate already runs, and falls back to process memory only when the
- * Baserow table for a collection is not configured (local dev, tests).
+ * so every restart or redeploy wiped them. Backends, in order of preference:
+ *   1. PostgreSQL, when ESTATE_BACKEND=postgres and Postgres is configured
+ *      (production). See `marketplace-repository-postgres.ts`.
+ *   2. Baserow, when BASEROW_API_TOKEN and the collection's table id are set.
+ *   3. Process memory otherwise (local dev, tests).
  *
  * Baserow table layout (one table per collection, same two fields each):
  *   - "Record ID"  single line text, primary field — the app-level id
@@ -37,7 +39,7 @@ export interface StoredRecord {
   id: string
 }
 
-export type MarketplaceStoreBackend = "baserow" | "memory"
+export type MarketplaceStoreBackend = "postgres" | "baserow" | "memory"
 
 export interface RecordStore<T extends StoredRecord> {
   readonly backend: MarketplaceStoreBackend
@@ -220,9 +222,37 @@ function createBaserowStore<T extends StoredRecord>(
 }
 
 /**
- * Builds a store resolver for one collection. Baserow is chosen per call so a
- * configuration change (or a test stubbing env) takes effect without a restart;
- * the memory fallback is created once so its contents survive between calls.
+ * Mirrors `isPostgresConfigured()` from `lib/db/postgres` without importing it,
+ * so resolving a store does not pull the `pg` driver into the module graph.
+ */
+function isPostgresSelected(): boolean {
+  if (process.env.ESTATE_BACKEND?.toLowerCase() !== "postgres") return false
+  return Boolean(
+    process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.AZURE_POSTGRES_AUTH_MODE
+  )
+}
+
+function createLazyPostgresStore<T extends StoredRecord>(collection: string): RecordStore<T> {
+  let store: Promise<RecordStore<T>> | null = null
+  const load = () =>
+    (store ??= import("./marketplace-repository-postgres").then((m) =>
+      m.createPostgresRecordStore<T>(collection)
+    ))
+
+  return {
+    backend: "postgres",
+    list: async () => (await load()).list(),
+    get: async (id) => (await load()).get(id),
+    create: async (record) => (await load()).create(record),
+    update: async (record) => (await load()).update(record),
+    remove: async (id) => (await load()).remove(id),
+  }
+}
+
+/**
+ * Builds a store resolver for one collection. The backend is chosen per call so
+ * a configuration change (or a test stubbing env) takes effect without a
+ * restart; the Postgres and memory stores are created once and reused.
  */
 export function createRecordStoreResolver<T extends StoredRecord>(options: {
   collection: string
@@ -230,9 +260,14 @@ export function createRecordStoreResolver<T extends StoredRecord>(options: {
   seed: () => T[]
 }): () => RecordStore<T> {
   let memoryStore: RecordStore<T> | null = null
+  let postgresStore: RecordStore<T> | null = null
   let warned = false
 
   return () => {
+    if (isPostgresSelected()) {
+      postgresStore ??= createLazyPostgresStore<T>(options.collection)
+      return postgresStore
+    }
     const tableId = getTableId(options.tableEnvVar)
     if (process.env.BASEROW_API_TOKEN && tableId) {
       return createBaserowStore<T>(tableId, options.collection)
