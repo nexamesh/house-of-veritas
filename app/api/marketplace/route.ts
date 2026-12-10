@@ -20,8 +20,11 @@ import {
   isSluicePricingConfigured,
   suggestListingPrice,
 } from "@/lib/integrations/sluice-pricing"
+import { rateLimitAsync } from "@/lib/auth/rate-limit"
 import {
   comparableListSchema,
+  MAX_SCREENSHOT_DATA_URL_LENGTH,
+  MAX_SCREENSHOTS,
   omitPricesAboveHelperCeiling,
   pricingItemSchema,
   screenshotListSchema,
@@ -282,9 +285,51 @@ async function listListings(request: Request) {
 }
 
 // POST - Create listing or auto-publish
-export const POST = withResponsibility("Marketplace")(async (request) => {
+// Largest legitimate body is a full set of screenshots; anything bigger is refused
+// before it is buffered and parsed.
+const MAX_POST_BODY_BYTES = MAX_SCREENSHOTS * MAX_SCREENSHOT_DATA_URL_LENGTH + 100_000
+// Each screenshot parse is a paid vision call, so cap it per user on top of the generic limit.
+const PARSE_COMPARABLES_LIMIT = 10
+const PARSE_COMPARABLES_WINDOW_MS = 60 * 60 * 1000
+
+class BodyTooLargeError extends Error {}
+
+/**
+ * Content-Length is only a hint: a chunked request has none, so the cap is also
+ * enforced while reading, stopping as soon as the limit is crossed.
+ */
+async function readJsonWithLimit(request: Request, maxBytes: number): Promise<unknown> {
+  const reader = request.body?.getReader()
+  if (!reader) return JSON.parse("")
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new BodyTooLargeError()
+    }
+    chunks.push(value)
+  }
+  return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
+}
+
+export const POST = withResponsibility("Marketplace")(async (request, context) => {
   try {
-    const body = await request.json()
+    if (Number(request.headers.get("content-length") ?? 0) > MAX_POST_BODY_BYTES) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 })
+    }
+    let body: Record<string, any>
+    try {
+      body = (await readJsonWithLimit(request, MAX_POST_BODY_BYTES)) as Record<string, any>
+    } catch (error: unknown) {
+      if (error instanceof BodyTooLargeError) {
+        return NextResponse.json({ error: "Request too large" }, { status: 413 })
+      }
+      throw error
+    }
     const { action } = body
 
     // Generate listing content using AI (mock)
@@ -318,6 +363,17 @@ export const POST = withResponsibility("Marketplace")(async (request) => {
         )
       }
       if (!isSluicePricingConfigured()) return priceHelpUnavailable()
+      const limit = await rateLimitAsync(
+        `parse-comparables:${context.userId}`,
+        PARSE_COMPARABLES_LIMIT,
+        PARSE_COMPARABLES_WINDOW_MS
+      )
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { error: "Too many screenshot reads. Try again later." },
+          { status: 429 }
+        )
+      }
       const comparables = await extractComparablesFromScreenshots(parsed.data.screenshots)
       if (comparables === null) return priceHelpUnavailable()
       return NextResponse.json({

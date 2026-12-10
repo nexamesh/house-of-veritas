@@ -169,5 +169,11 @@ Return JSON only: {"quickSaleRands":0,"fairRands":0,"bestCaseRands":0,"confidenc
       },
     ],
   })
-  return output === null ? null : parsePriceSuggestion(output)
+  const suggestion = output === null ? null : parsePriceSuggestion(output)
+  // With no evidence the model's price is a guess whatever it claims, so don't let it
+  // report more confidence than that.
+  if (suggestion && comparables.length === 0 && pastSales.length === 0) {
+    return { ...suggestion, confidence: "low" }
+  }
+  return suggestion
 }

@@ -107,6 +107,26 @@ describe("Sluice listing pricing", () => {
     expect(body.metadata).toMatchObject({ agent: "listing-pricing", stage: "with-comparables" })
   })
 
+  it("forces low confidence when there is no evidence, whatever the model claims", async () => {
+    fetchMock.mockResolvedValue(
+      reply({
+        quickSaleRands: 400,
+        fairRands: 500,
+        bestCaseRands: 600,
+        confidence: "high",
+        reasoning: "Sure about this.",
+      })
+    )
+
+    const suggestion = await suggestListingPrice({
+      item: { name: "Braai" },
+      comparables: [],
+      pastSales: [],
+    })
+
+    expect(suggestion?.confidence).toBe("low")
+  })
+
   it("fails closed on a non-OK reply, a network error or unreadable output", async () => {
     const args = { item: { name: "Braai" }, comparables: [], pastSales: [] }
 

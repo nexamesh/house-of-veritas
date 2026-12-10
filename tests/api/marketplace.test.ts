@@ -232,6 +232,61 @@ describe("/api/marketplace price help", () => {
     expect(res.status).toBe(400)
   })
 
+  it("refuses an oversized body before parsing it", async () => {
+    const { POST } = await loadRoute()
+    const request = post({ action: "parse-comparables", screenshots: [] })
+    // undici drops a hand-set content-length, so present one the way a proxy would.
+    const headers = new Headers(request.headers)
+    const get = headers.get.bind(headers)
+    Object.defineProperty(request, "headers", {
+      value: {
+        get: (name: string) => (name.toLowerCase() === "content-length" ? "100000000" : get(name)),
+      },
+    })
+    const res = await POST(request)
+    expect(res.status).toBe(413)
+  })
+
+  it("stops reading an oversized chunked body that has no content-length", async () => {
+    const { POST } = await loadRoute()
+    const chunk = new TextEncoder().encode("x".repeat(1_000_000))
+    let sent = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 60) controller.enqueue(chunk)
+        else controller.close()
+      },
+    })
+    const res = await POST(
+      new Request("http://localhost/api/marketplace", {
+        method: "POST",
+        headers: adminHeaders,
+        body: stream,
+        duplex: "half",
+      } as RequestInit)
+    )
+    expect(res.status).toBe(413)
+    // Stopped shortly after the 36.1 MB cap rather than draining all 60 MB.
+    expect(sent).toBeLessThan(40)
+  })
+
+  it("rate limits screenshot reads per user", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ choices: [{ message: { content: '{"ads":[]}' } }] })
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const { POST } = await loadRoute()
+    const screenshots = ["data:image/png;base64,iVBORw0KGgo="]
+
+    for (let i = 0; i < 10; i++) {
+      expect((await POST(post({ action: "parse-comparables", screenshots }))).status).toBe(200)
+    }
+    const blocked = await POST(post({ action: "parse-comparables", screenshots }))
+
+    expect(blocked.status).toBe(429)
+    expect(fetchMock).toHaveBeenCalledTimes(10)
+  })
+
   it("answers 503 without calling anything when Sluice is not configured", async () => {
     vi.stubEnv("SLUICE_API_KEY", "")
     const fetchMock = vi.fn()
