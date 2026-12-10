@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const postgres = vi.hoisted(() => ({
   isPostgresConfigured: vi.fn(() => true),
   query: vi.fn(),
-  withClient: vi.fn(async (fn: (client: { query: () => Promise<void> }) => Promise<void>) =>
-    fn({ query: async () => undefined })
+  withClient: vi.fn(
+    async (
+      fn: (client: {
+        query: (sql: string, params?: unknown[]) => Promise<unknown>
+      }) => Promise<unknown>
+    ) => fn({ query: async () => undefined })
   ),
   getPool: vi.fn(),
   ensureSchema: vi.fn(),
