@@ -16,7 +16,7 @@ import { useLoginModal } from "@/lib/login-modal-context"
 import type { NavEntry } from "@/lib/nav-config"
 import { getActiveNavName, getNavForPersona, isCategory, isNavHrefActive } from "@/lib/nav-config"
 import { generateCrest } from "@/lib/design/crest"
-import { getDashboardPath, isPersonaId } from "@/lib/auth/dashboard-path"
+import { LISTINGS_HOME_PATH, getDashboardPath, isPersonaId } from "@/lib/auth/dashboard-path"
 import { ChevronRight, Menu, X } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -74,11 +74,17 @@ export default function DashboardLayout({ children, persona }: DashboardLayoutPr
     if (!isLoading && user) {
       const dashboardOwner = pathname?.split("/")[2]
       if (!dashboardOwner || user.role === "admin") return
+      const home = getDashboardPath(user.id, user.role, user.responsibilities)
+      // /sell has no persona segment; send listings-only accounts there directly.
+      if (home === LISTINGS_HOME_PATH) {
+        router.push(home)
+        return
+      }
       // If the URL persona is one of the canonical four, the user is allowed
       // to stay only when it matches their own canonical persona.
-      const own = getDashboardPath(user.id, user.role, user.responsibilities).split("/")[2]
+      const own = home.split("/")[2]
       if (isPersonaId(dashboardOwner) && dashboardOwner.toLowerCase() === own) return
-      router.push(getDashboardPath(user.id, user.role, user.responsibilities))
+      router.push(home)
     }
   }, [isLoading, user, pathname, router])
 

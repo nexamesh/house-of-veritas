@@ -135,3 +135,43 @@ export function createPostgresRecordStore<T extends StoredRecord>(
 export function resetMarketplaceSchemaForTests(): void {
   schemaReady = null
 }
+
+/**
+ * Writes a sale's asset and listings in one transaction. Returns the id of the
+ * first row that was not already stored, or null when every row committed.
+ * Callers stamp listings only after the asset row is part of that commit.
+ */
+export async function replaceMarketplaceRecords(
+  updates: ReadonlyArray<{ collection: string; record: StoredRecord }>
+): Promise<string | null> {
+  try {
+    await ensureMarketplaceSchema()
+    return await withClient(async (client) => {
+      await client.query("BEGIN")
+      try {
+        for (const update of updates) {
+          const result = await client.query(
+            `UPDATE marketplace_records SET data = $3::jsonb, updated_at = NOW()
+             WHERE collection = $1 AND id = $2`,
+            [update.collection, update.record.id, JSON.stringify(update.record)]
+          )
+          if ((result.rowCount ?? 0) < 1) {
+            await client.query("ROLLBACK")
+            return update.record.id
+          }
+        }
+        await client.query("COMMIT")
+        return null
+      } catch (error) {
+        await client.query("ROLLBACK")
+        throw error
+      }
+    })
+  } catch (error: unknown) {
+    if (error instanceof MarketplaceStoreError) throw error
+    logger.error("Marketplace sale commit failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
+    throw new MarketplaceStoreError("marketplace sale commit failed")
+  }
+}

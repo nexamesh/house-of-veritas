@@ -12,7 +12,9 @@ import {
   type PlatformState,
 } from "@/lib/marketplace/listing-groups"
 import { ExternalLink, LogOut, Package, RefreshCw } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { canManageListings, getDashboardPath } from "@/lib/auth/dashboard-path"
 
 interface Platform {
   name: string
@@ -36,6 +38,8 @@ const zar = new Intl.NumberFormat("en-ZA", {
 
 export default function SellPage() {
   const { user, isLoading: authLoading, logout } = useAuth()
+  const router = useRouter()
+  const allowed = !!user && canManageListings(user.role, user.responsibilities)
   const [listings, setListings] = useState<MarketplaceListing[]>([])
   const [platforms, setPlatforms] = useState<Record<string, Platform>>({})
   const [loading, setLoading] = useState(true)
@@ -65,13 +69,18 @@ export default function SellPage() {
   }, [])
 
   useEffect(() => {
-    if (user) void load()
-  }, [user, load])
+    if (authLoading || !user || allowed) return
+    router.replace(getDashboardPath(user.id, user.role, user.responsibilities))
+  }, [authLoading, user, allowed, router])
+
+  useEffect(() => {
+    if (allowed) void load()
+  }, [allowed, load])
 
   const items = useMemo(() => groupListingsByItem(listings), [listings])
   const platformName = (id: string) => platforms[id]?.name ?? id
 
-  if (authLoading) {
+  if (authLoading || !allowed) {
     return <main className="bg-background min-h-dvh" aria-busy="true" />
   }
 
