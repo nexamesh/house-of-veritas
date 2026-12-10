@@ -596,22 +596,22 @@ variable "mystira_oidc_issuer" {
 variable "mystira_oidc_authorization_endpoint" {
   description = "Browser-facing Mystira authorization endpoint on the isolated HOV login hostname"
   type        = string
-  default     = "https://login.hov.nexamesh.ai/connect/authorize"
+  default     = "https://login.hov.neuralliquid.ai/connect/authorize"
 
   validation {
-    condition     = var.mystira_oidc_authorization_endpoint == "https://login.hov.nexamesh.ai/connect/authorize"
-    error_message = "mystira_oidc_authorization_endpoint must remain https://login.hov.nexamesh.ai/connect/authorize."
+    condition     = var.mystira_oidc_authorization_endpoint == "https://login.hov.neuralliquid.ai/connect/authorize"
+    error_message = "mystira_oidc_authorization_endpoint must remain https://login.hov.neuralliquid.ai/connect/authorize."
   }
 }
 
 variable "mystira_oidc_end_session_endpoint" {
   description = "Browser-facing Mystira end-session endpoint on the isolated HOV login hostname"
   type        = string
-  default     = "https://login.hov.nexamesh.ai/connect/endsession"
+  default     = "https://login.hov.neuralliquid.ai/connect/endsession"
 
   validation {
-    condition     = var.mystira_oidc_end_session_endpoint == "https://login.hov.nexamesh.ai/connect/endsession"
-    error_message = "mystira_oidc_end_session_endpoint must remain https://login.hov.nexamesh.ai/connect/endsession."
+    condition     = var.mystira_oidc_end_session_endpoint == "https://login.hov.neuralliquid.ai/connect/endsession"
+    error_message = "mystira_oidc_end_session_endpoint must remain https://login.hov.neuralliquid.ai/connect/endsession."
   }
 }
 
