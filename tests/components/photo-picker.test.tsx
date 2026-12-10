@@ -103,10 +103,13 @@ describe("PhotoPicker", () => {
 
     await user.upload(screen.getByTestId("photo-picker-input"), image("a.jpg"))
     rerender(<PhotoPicker value={[]} onChange={onChange} assetId="asset_b" />)
+    // The new asset's picker is usable straight away, not stuck waiting on asset A.
+    expect(screen.getByTestId("photo-picker-input")).not.toBeDisabled()
     finish({ success: true, file: { url: "/api/files/serve?id=from-a" } })
     await new Promise((r) => setTimeout(r, 0))
 
     expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByTestId("photo-picker-input")).not.toBeDisabled()
   })
 
   it("ignores a batch when the dialog closes and reopens on the same asset", async () => {

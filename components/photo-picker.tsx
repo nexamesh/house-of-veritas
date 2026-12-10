@@ -65,6 +65,9 @@ export function PhotoPicker({
     const session = sessionRef
     return () => {
       session.current += 1
+      // The old batch stops counting down once its session ends; clear its count so
+      // the picker accepts uploads again for the next asset.
+      setUploading(0)
     }
   }, [assetId])
   const remaining = Math.max(0, max - value.length)
