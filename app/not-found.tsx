@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Home, ArrowLeft, BookX } from "lucide-react"
+import { NotFoundSignOut } from "@/components/not-found-sign-out"
 
 export default function NotFound() {
   return (
@@ -32,6 +33,7 @@ export default function NotFound() {
             <ArrowLeft className="h-4 w-4" />
             Identity
           </Link>
+          <NotFoundSignOut />
         </div>
       </div>
 
