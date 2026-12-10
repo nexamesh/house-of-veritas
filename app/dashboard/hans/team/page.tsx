@@ -37,7 +37,7 @@ import {
   Copy,
 } from "lucide-react"
 import { logger } from "@/lib/logger"
-import { apiFetch } from "@/lib/api-client"
+import { apiFetch, ApiError } from "@/lib/api-client"
 import type { UserWithManagement, UserStatus, OnboardingStatus } from "@/lib/user-management"
 import type { UserRole } from "@/lib/users"
 import { EmployeesPage } from "@/components/shared/employees-page"
@@ -61,6 +61,17 @@ const EMPTY_NEW_PERSON: NewPersonForm = {
   responsibilities: getDefaultResponsibilities("resident"),
 }
 
+/** Turn the server's reason into something an admin can act on (apiFetch only says "409"). */
+function describeAddError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409) return "A person with this email already exists."
+    const body = error.body as { error?: string; issues?: string[] } | undefined
+    if (body?.issues?.length) return `Please check: ${body.issues.join(", ")}.`
+    if (body?.error) return body.error
+  }
+  return "Could not add this person. Please try again."
+}
+
 /** Toggle chips instead of free text, so a typo can never silently drop a grant. */
 function ResponsibilityPicker({
   value,
@@ -71,9 +82,12 @@ function ResponsibilityPicker({
 }) {
   const toggle = (r: string) =>
     onChange(value.includes(r) ? value.filter((v) => v !== r) : [...value, r])
+  // Legacy free-text values must stay visible and removable, not silently kept.
+  const known = RESPONSIBILITIES as readonly string[]
+  const options = [...RESPONSIBILITIES, ...value.filter((v) => !known.includes(v))]
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Responsibilities">
-      {RESPONSIBILITIES.map((r) => {
+      {options.map((r) => {
         const on = value.includes(r)
         return (
           <button
@@ -133,6 +147,7 @@ export default function HansTeamPage() {
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [newPerson, setNewPerson] = useState<NewPersonForm>(EMPTY_NEW_PERSON)
   const [addError, setAddError] = useState<string | null>(null)
+  const [addNotice, setAddNotice] = useState<string | null>(null)
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -235,28 +250,27 @@ export default function HansTeamPage() {
     setAddError(null)
     setProcessing(true)
     try {
-      const { user } = await apiFetch<{ user: { id: string } }>("/api/users", {
+      // One request: identity and responsibilities (incl. admin-only Marketplace)
+      // are saved together, so a retry can never hit "email already exists".
+      const result = await apiFetch<{ responsibilitiesSaved?: boolean }>("/api/users", {
         method: "POST",
         body: {
           name: newPerson.name,
           email: newPerson.email,
           role: newPerson.role,
+          responsibilities: newPerson.responsibilities,
           ...(newPerson.phone.trim() ? { phone: newPerson.phone } : {}),
         },
         label: "CreateUser",
       })
-      // Responsibilities (incl. admin-only Marketplace) are applied as a second
-      // step because the create endpoint only knows identity fields.
-      await apiFetch(`/api/users/${user.id}`, {
-        method: "PATCH",
-        body: { responsibilities: newPerson.responsibilities },
-        label: "SetResponsibilities",
-      })
       setShowAddDialog(false)
       setNewPerson(EMPTY_NEW_PERSON)
       await fetchUsers()
+      if (result.responsibilitiesSaved === false) {
+        setAddNotice("Person added, but their responsibilities were not saved. Use Edit to set them.")
+      }
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : "Could not add this person")
+      setAddError(describeAddError(error))
     } finally {
       setProcessing(false)
     }
@@ -356,6 +370,8 @@ export default function HansTeamPage() {
                   data-testid="add-person"
                   onClick={() => {
                     setAddError(null)
+                    setAddNotice(null)
+                    setNewPerson(EMPTY_NEW_PERSON)
                     setShowAddDialog(true)
                   }}
                 >
@@ -475,7 +491,19 @@ export default function HansTeamPage() {
           </TabsContent>
         </Tabs>
 
-        <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        {addNotice && (
+          <p role="status" className="text-sm text-amber-300">
+            {addNotice}
+          </p>
+        )}
+
+        <Dialog
+          open={showAddDialog}
+          // Ignore close requests mid-save so an in-flight add can't report into a hidden dialog.
+          onOpenChange={(open) => {
+            if (!processing) setShowAddDialog(open)
+          }}
+        >
           <DialogContent className="max-w-md border-white/10 bg-[#0d0d12] text-white">
             <DialogHeader>
               <DialogTitle>Add person</DialogTitle>
@@ -559,7 +587,11 @@ export default function HansTeamPage() {
               )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowAddDialog(false)}>
+              <Button
+                variant="outline"
+                disabled={processing}
+                onClick={() => setShowAddDialog(false)}
+              >
                 Cancel
               </Button>
               <Button
