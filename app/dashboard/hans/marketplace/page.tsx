@@ -191,6 +191,7 @@ export default function MarketplacePage() {
         setListingDescription(data.generated.description ?? "")
         setListingPrice(data.generated.suggestedPrice?.toString() ?? "")
         setListingPhotos(selectedAsset.photos ?? [])
+        setPhotosUploading(false)
         setIsGenerateDialogOpen(false)
         setIsPublishDialogOpen(true)
       }
@@ -272,6 +273,7 @@ export default function MarketplacePage() {
     setListingDescription("")
     setListingPrice("")
     setListingPhotos([])
+    setPhotosUploading(false)
     setPublishWarning(null)
   }
 
@@ -614,6 +616,7 @@ export default function MarketplacePage() {
           open={isPublishDialogOpen}
           onOpenChange={(open) => {
             setIsPublishDialogOpen(open)
+            setPhotosUploading(false)
             if (!open) setPublishWarning(null)
           }}
         >
