@@ -45,6 +45,7 @@ import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/ma
 import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
 import { PhotoPicker } from "@/components/photo-picker"
 import { PricingPanel } from "@/components/marketplace/pricing-panel"
+import { SELL_ASSET_PARAM } from "@/lib/marketplace/sell-link"
 
 interface MarketplaceListing {
   id: string
@@ -169,6 +170,26 @@ export default function MarketplacePage() {
   useEffect(() => {
     fetchListings()
   }, [fetchListings])
+
+  // Deep link from the Assets page (?asset=<id>): open the generate dialog with that asset
+  // selected. Runs once, after the for-sale assets have loaded, and strips the param so a
+  // refresh or later dialog close doesn't re-open it. An id that isn't For Sale is ignored.
+  const [deepLinkHandled, setDeepLinkHandled] = useState(false)
+  useEffect(() => {
+    if (loading || deepLinkHandled) return
+    setDeepLinkHandled(true)
+    const params = new URLSearchParams(window.location.search)
+    const assetId = params.get(SELL_ASSET_PARAM)
+    if (!assetId) return
+    const match = assetsForSale.find((a) => a.id === assetId)
+    if (match) {
+      setSelectedAsset(match)
+      setIsGenerateDialogOpen(true)
+    }
+    params.delete(SELL_ASSET_PARAM)
+    const rest = params.toString()
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`)
+  }, [loading, deepLinkHandled, assetsForSale])
 
   const handleGenerateListing = async () => {
     if (!selectedAsset) return
