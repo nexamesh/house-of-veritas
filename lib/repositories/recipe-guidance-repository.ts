@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "fs/promises"
 import { dirname, join } from "path"
 import type { Collection, ObjectId } from "mongodb"
 import { getCollection, isMongoConfigured, withoutMongoId } from "@/lib/db/mongodb"
+import { logger } from "@/lib/logger"
 import { parseRecipeGuidanceDocument, type RecipeGuidanceDocument } from "@/lib/recipe-guidance"
 
 export const RECIPE_GUIDANCE_COLLECTION = "recipe_guidance_documents"
@@ -246,14 +247,47 @@ function createFileRepository(): RecipeGuidanceRepository {
   }
 }
 
+function isExistingCollectionError(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && "code" in error && error.code === 48) {
+    return true
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return message.toLowerCase().includes("already exists")
+}
+
+async function ensureGuidanceIndexes(
+  collection: Collection<RecipeGuidanceMongoDocument>
+): Promise<void> {
+  const indexes: Array<{
+    key: Record<string, 1 | -1>
+    options?: { unique: true }
+  }> = [
+    { key: { id: 1 }, options: { unique: true } },
+    { key: { recipeId: 1, version: 1 }, options: { unique: true } },
+    { key: { recipeId: 1, status: 1, version: -1 } },
+  ]
+
+  // Cosmos DB answers createIndex with "collection already exists" when the
+  // collection was created by an earlier call. Parallel creates hit that on
+  // the first request, and every later open then fails closed. A collection
+  // that already exists can still store guidance.
+  for (const index of indexes) {
+    try {
+      if (index.options) await collection.createIndex(index.key, index.options)
+      else await collection.createIndex(index.key)
+    } catch (error) {
+      if (!isExistingCollectionError(error)) throw error
+      logger.warn("Recipe guidance index was left as already created", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+}
+
 async function createMongoRepository(): Promise<RecipeGuidanceRepository> {
   const collection: Collection<RecipeGuidanceMongoDocument> =
     await getCollection<RecipeGuidanceMongoDocument>(RECIPE_GUIDANCE_COLLECTION)
-  await Promise.all([
-    collection.createIndex({ id: 1 }, { unique: true }),
-    collection.createIndex({ recipeId: 1, version: 1 }, { unique: true }),
-    collection.createIndex({ recipeId: 1, status: 1, version: -1 }),
-  ])
+  await ensureGuidanceIndexes(collection)
 
   return {
     async listByRecipeId(recipeId) {
@@ -276,6 +310,16 @@ async function createMongoRepository(): Promise<RecipeGuidanceRepository> {
     async create(input) {
       const document = validateWrite(input)
       assertNewDraft(document)
+      const existingId = await collection.findOne({ id: document.id })
+      const existingVersion = existingId
+        ? existingId
+        : await collection.findOne({
+            recipeId: document.recipeId,
+            version: document.version,
+          })
+      if (existingId || existingVersion) {
+        throw new RecipeGuidanceConflictError("Recipe guidance version already exists")
+      }
       try {
         await collection.insertOne(document)
       } catch (error) {

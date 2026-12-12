@@ -262,6 +262,55 @@ describe("recipe guidance repository", () => {
     expect(latest).toBeNull()
   })
 
+  it("opens an existing Cosmos collection when index creation reports it already exists", async () => {
+    vi.stubEnv("NODE_ENV", "production")
+    mongoMocks.configured = true
+    mongoMocks.createIndex.mockRejectedValue(
+      new Error("a collection 'house_of_veritas.recipe_guidance_documents' already exists")
+    )
+    const find = vi.fn(() => ({ toArray: async () => [] }))
+    mongoMocks.getCollection.mockResolvedValue({
+      createIndex: mongoMocks.createIndex,
+      find,
+      findOne: mongoMocks.findOne,
+    })
+    resetRecipeGuidanceRepositoryForTests()
+
+    const { mode, repository } = await getRecipeGuidanceRepository()
+
+    expect(mode).toBe("mongodb")
+    await expect(repository.listByRecipeId("recipe-1")).resolves.toEqual([])
+    expect(mongoMocks.createIndex).toHaveBeenCalledTimes(3)
+  })
+
+  it("still fails closed when guidance index creation fails for another reason", async () => {
+    vi.stubEnv("NODE_ENV", "production")
+    mongoMocks.configured = true
+    mongoMocks.createIndex.mockRejectedValue(new Error("MongoNetworkError"))
+    mongoMocks.getCollection.mockResolvedValue({ createIndex: mongoMocks.createIndex })
+    resetRecipeGuidanceRepositoryForTests()
+
+    await expect(getRecipeGuidanceRepository()).rejects.toThrow("MongoNetworkError")
+  })
+
+  it("rejects a guidance version that is already stored", async () => {
+    vi.stubEnv("NODE_ENV", "production")
+    mongoMocks.configured = true
+    const document = buildDocument()
+    mongoMocks.findOne.mockResolvedValueOnce(document)
+    mongoMocks.getCollection.mockResolvedValue({
+      createIndex: mongoMocks.createIndex,
+      findOne: mongoMocks.findOne,
+      insertOne: mongoMocks.insertOne,
+    })
+    resetRecipeGuidanceRepositoryForTests()
+
+    const { repository } = await getRecipeGuidanceRepository()
+
+    await expect(repository.create(document)).rejects.toBeInstanceOf(RecipeGuidanceConflictError)
+    expect(mongoMocks.insertOne).not.toHaveBeenCalled()
+  })
+
   it("uses the dedicated live collection and creates version indexes", async () => {
     vi.stubEnv("NODE_ENV", "production")
     mongoMocks.configured = true
