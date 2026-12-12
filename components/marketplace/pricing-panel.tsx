@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ExternalLink, ImagePlus, Loader2, Plus, Sparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -189,10 +189,20 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
     }
   }
 
+  // This panel is rendered inside the asset form. Enter in a text field must not
+  // submit that form; the seller confirms with Update Asset or Create Asset.
+  function keepEnterInsidePanel(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Enter") return
+    const target = event.target
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+    event.preventDefault()
+  }
+
   return (
     <section
       className="space-y-4 rounded-lg border border-white/10 bg-white/5 p-4"
       data-testid="pricing-panel"
+      onKeyDown={keepEnterInsidePanel}
     >
       <h3 className="text-sm font-semibold text-white">Price help</h3>
 

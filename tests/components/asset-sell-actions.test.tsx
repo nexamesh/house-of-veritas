@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import AssetsPage from "@/app/dashboard/hans/assets/page"
@@ -54,6 +55,21 @@ describe("Assets page sell link", () => {
     expect(screen.getByTestId("asset-card-b2")).toBeInTheDocument()
     expect(screen.queryByTestId("sell-asset-b2")).not.toBeInTheDocument()
   })
+
+  it("does not save and sell until the asset has a name", async () => {
+    const user = userEvent.setup()
+    render(<AssetsPage />)
+
+    await user.click(await screen.findByTestId("edit-asset-a/1"))
+    await user.clear(screen.getByTestId("asset-name-input"))
+    await user.click(screen.getByTestId("save-and-sell-btn"))
+
+    expect(apiFetchMock).not.toHaveBeenCalledWith(
+      "/api/assets/enhanced",
+      expect.objectContaining({ method: "PUT" })
+    )
+    expect(screen.getByTestId("save-and-sell-btn")).toBeInTheDocument()
+  })
 })
 
 describe("Marketplace page deep link", () => {
@@ -88,6 +104,16 @@ describe("Marketplace page deep link", () => {
     render(<MarketplacePage />)
 
     await waitFor(() => expect(window.location.search).toBe(""))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps the asset param when the first load fails", async () => {
+    apiFetchMock.mockRejectedValue(new Error("assets unavailable"))
+    window.history.replaceState(null, "", "/dashboard/hans/marketplace?asset=a2&x=1")
+    render(<MarketplacePage />)
+
+    expect(await screen.findByText("No listings yet")).toBeInTheDocument()
+    expect(window.location.search).toBe("?asset=a2&x=1")
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 })

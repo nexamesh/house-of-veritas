@@ -203,6 +203,7 @@ export default function AssetsPage() {
     e?.preventDefault()
     // Belt and braces with the disabled button: never save a half-uploaded photo list.
     if (photosUploading) return
+    if (!formData.name.trim()) return
     try {
       const payload = {
         ...formData,
@@ -672,7 +673,11 @@ export default function AssetsPage() {
                     <Button
                       type="button"
                       disabled={photosUploading}
-                      onClick={() => void handleSubmit(null, true)}
+                      onClick={(event) => {
+                        const form = event.currentTarget.form
+                        if (form && !form.reportValidity()) return
+                        void handleSubmit(null, true)
+                      }}
                       className="bg-amber-600 hover:bg-amber-700"
                       data-testid="save-and-sell-btn"
                     >

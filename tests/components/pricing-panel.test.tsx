@@ -16,6 +16,23 @@ describe("PricingPanel", () => {
     vi.mocked(apiFetch).mockReset()
   })
 
+  it("does not submit an enclosing form when Enter is pressed in a helper field", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault())
+    render(
+      <form onSubmit={onSubmit}>
+        <PricingPanel item={item} onUsePrice={() => {}} />
+        <button type="submit">Update Asset</button>
+      </form>
+    )
+
+    await user.type(screen.getByLabelText("1. Look for similar items"), "{Enter}")
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "Update Asset" }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
   it("links to searches for the brand and model", () => {
     render(<PricingPanel item={item} onUsePrice={() => {}} />)
     expect(screen.getByTestId("comparable-search-facebook")).toHaveAttribute(

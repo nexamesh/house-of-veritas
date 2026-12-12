@@ -117,6 +117,7 @@ export default function MarketplacePage() {
   const [summary, setSummary] = useState<any>(null)
   const [assetsForSale, setAssetsForSale] = useState<Asset[]>([])
   const [loading, setLoading] = useState(true)
+  const [assetsLoadFailed, setAssetsLoadFailed] = useState(false)
 
   // Dialog states
   const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
@@ -158,7 +159,9 @@ export default function MarketplacePage() {
       setSummary(listingsData?.summary ?? null)
       setPlatforms(platformsData?.platforms ?? {})
       setAssetsForSale(assetsData?.assets ?? [])
+      setAssetsLoadFailed(false)
     } catch (error) {
+      setAssetsLoadFailed(true)
       logger.error("Failed to fetch data", {
         error: error instanceof Error ? error.message : String(error),
       })
@@ -172,15 +175,19 @@ export default function MarketplacePage() {
   }, [fetchListings])
 
   // Deep link from the Assets page (?asset=<id>): open the generate dialog with that asset
-  // selected. Runs once, after the for-sale assets have loaded, and strips the param so a
-  // refresh or later dialog close doesn't re-open it. An id that isn't For Sale is ignored.
+  // selected. After a successful load, strip the param so a refresh or later dialog close
+  // doesn't re-open it. An id that isn't For Sale is ignored. A failed load keeps the param
+  // so a retry can still open the dialog.
   const [deepLinkHandled, setDeepLinkHandled] = useState(false)
   useEffect(() => {
-    if (loading || deepLinkHandled) return
-    setDeepLinkHandled(true)
+    if (loading || deepLinkHandled || assetsLoadFailed) return
     const params = new URLSearchParams(window.location.search)
     const assetId = params.get(SELL_ASSET_PARAM)
-    if (!assetId) return
+    if (!assetId) {
+      setDeepLinkHandled(true)
+      return
+    }
+    setDeepLinkHandled(true)
     const match = assetsForSale.find((a) => a.id === assetId)
     if (match) {
       setSelectedAsset(match)
@@ -189,7 +196,7 @@ export default function MarketplacePage() {
     params.delete(SELL_ASSET_PARAM)
     const rest = params.toString()
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`)
-  }, [loading, deepLinkHandled, assetsForSale])
+  }, [loading, deepLinkHandled, assetsLoadFailed, assetsForSale])
 
   const handleGenerateListing = async () => {
     if (!selectedAsset) return
