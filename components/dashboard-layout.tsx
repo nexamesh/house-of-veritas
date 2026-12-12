@@ -16,7 +16,12 @@ import { useLoginModal } from "@/lib/login-modal-context"
 import type { NavEntry } from "@/lib/nav-config"
 import { getActiveNavName, getNavForPersona, isCategory, isNavHrefActive } from "@/lib/nav-config"
 import { generateCrest } from "@/lib/design/crest"
-import { LISTINGS_HOME_PATH, getDashboardPath, isPersonaId } from "@/lib/auth/dashboard-path"
+import {
+  LISTINGS_HOME_PATH,
+  getDashboardPath,
+  isPersonaId,
+  personaForRole,
+} from "@/lib/auth/dashboard-path"
 import { ChevronRight, Menu, X } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -142,7 +147,8 @@ export default function DashboardLayout({ children, persona }: DashboardLayoutPr
     )
   }
 
-  const isViewingOwnDashboard = user?.id === persona
+  // Team-created users have generated IDs, while dashboard routes use a role persona.
+  const isViewingOwnDashboard = !!user && personaForRole(user.role) === persona
   const navEntries = getNavForPersona(
     persona,
     isViewingOwnDashboard

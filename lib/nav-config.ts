@@ -255,6 +255,7 @@ const PERSONA_HREF_OVERRIDES: Record<string, Record<string, string>> = {
     Work: "/dashboard/irma/projects",
     Tasks: "/dashboard/irma/tasks",
     Inventory: "/dashboard/irma/inventory",
+    Assets: "/dashboard/irma/assets",
     Documents: "/dashboard/irma/documents",
     Recipes: "/dashboard/irma/recipes",
     Recycling: "/dashboard/irma/recycling",
@@ -362,6 +363,11 @@ export function buildNavEntries(
     }
   } else {
     const work = byCategory.get("Work") || byCategory.get("Household") || []
+    // The resident listings manager already enforces Marketplace access at /sell.
+    // Surface that existing route only for residents explicitly granted it.
+    if (persona === "irma" && isResident && hasResponsibility(responsibilities, "Marketplace")) {
+      work.push({ name: "Marketplace", href: "/sell", icon: Store })
+    }
     result.push(uncategorized.find((u) => u.name === "My Dashboard") || uncategorized[0])
     if (work.length > 0) result.push({ category: "Work", items: work })
     if (isResident) (result[1] as NavCategory).category = "Household"

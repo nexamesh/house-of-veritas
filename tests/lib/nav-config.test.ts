@@ -73,7 +73,13 @@ describe("nav-config inventory access", () => {
       const items = flatten(buildNavEntries(persona, role, [...RESPONSIBILITIES]))
       const hrefs = items.map((item) => item.href)
 
-      expect(hrefs.every((href) => href.startsWith(`/dashboard/${persona}`))).toBe(true)
+      expect(
+        hrefs.every(
+          (href) =>
+            href.startsWith(`/dashboard/${persona}`) ||
+            (persona === "irma" && href === "/sell")
+        )
+      ).toBe(true)
       expect(new Set(hrefs).size).toBe(hrefs.length)
     }
   })
@@ -88,7 +94,20 @@ describe("nav-config inventory access", () => {
     expect(irmaItems).not.toContainEqual(expect.objectContaining({ name: "Time & Attendance" }))
     expect(irmaItems).not.toContainEqual(expect.objectContaining({ name: "Expenses" }))
     expect(irmaItems).not.toContainEqual(expect.objectContaining({ name: "Vehicles (Soon)" }))
-    expect(irmaItems).not.toContainEqual(expect.objectContaining({ name: "Assets" }))
+    expect(irmaItems).toContainEqual(
+      expect.objectContaining({ name: "Assets", href: "/dashboard/irma/assets" })
+    )
+  })
+
+  it("shows the resident's existing listings route only with Marketplace access", () => {
+    const withAccess = flatten(buildNavEntries("irma", "resident", ["Marketplace"]))
+    const withoutAccess = flatten(buildNavEntries("irma", "resident", []))
+
+    expect(withAccess).toContainEqual(
+      expect.objectContaining({ name: "Marketplace", href: "/sell" })
+    )
+    expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Marketplace" }))
+    expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Assets" }))
   })
 })
 
