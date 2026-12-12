@@ -24,4 +24,15 @@ describe("RecyclingGuideClient", () => {
       screen.getByText("No material-specific quote in this buyer snapshot.")
     ).toBeInTheDocument()
   })
+
+  it("keeps photo analysis opt-in while the manual calculator remains available", () => {
+    render(<RecyclingGuideClient />)
+    expect(screen.getByRole("button", { name: "Estimate from photo" })).toBeDisabled()
+    expect(screen.getByLabelText("Recycling photo")).toBeDisabled()
+    expect(screen.getByText(/AI photo estimates are not active yet/i)).toBeInTheDocument()
+    expect(screen.getByLabelText("Weight (kg)")).toBeInTheDocument()
+    expect(
+      screen.getByText(/photo cannot measure weight or confirm a resin code/i)
+    ).toBeInTheDocument()
+  })
 })
