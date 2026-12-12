@@ -134,7 +134,7 @@ jobs:
         run: terraform apply -auto-approve tfplan
 
       # The OIDC client assertion from the first login expires after a few
-      # minutes, so after a long apply az CLI calls (secret reconcile and the
+      # minutes, so after a long apply az CLI calls (secret verification and the
       # state-firewall cleanup) fail with AADSTS700024.
       - name: Azure Login (OIDC, refresh after apply)
         if: always()
@@ -144,17 +144,13 @@ jobs:
           tenant-id: ${{ vars.HOV_TF_TENANT_ID }}
           subscription-id: ${{ vars.HOV_TF_SUBSCRIPTION_ID }}
 
-      # Runs after apply so a first apply into an empty subscription has a Key
-      # Vault to write to. The app reads the secret through a Key Vault
-      # reference, refreshed below.
-      - name: Reconcile Mystira OIDC Client Secret
+      # Never replace an existing client credential from the GitHub copy: the
+      # IdP is the source of truth, and a stale copy would break every login.
+      - name: Verify Mystira OIDC Client Secret
         env:
-          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'nl-prod-hov-rg' }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.HOV_TF_SUBSCRIPTION_ID }}
           KEY_VAULT_NAME: ${{ vars.HOV_KEY_VAULT_NAME || 'nl-prod-hov-kv' }}
           KEY_VAULT_SECRET_NAME: ${{ vars.MYSTIRA_OIDC_CLIENT_SECRET_KEY_VAULT_SECRET_NAME || 'mystira-oidc-client-secret' }}
           MYSTIRA_OIDC_CLIENT_SECRET: ${{ secrets.MYSTIRA_OIDC_CLIENT_SECRET }}
-          WEBAPP_NAME: ${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}
         run: |
           set -euo pipefail
 
@@ -163,28 +159,22 @@ jobs:
             exit 1
           fi
 
-          if CURRENT_SECRET=$(az keyvault secret show \
+          if ! CURRENT_SECRET=$(az keyvault secret show \
             --vault-name "$KEY_VAULT_NAME" \
             --name "$KEY_VAULT_SECRET_NAME" \
             --query value \
             --output tsv \
-            --only-show-errors 2>/dev/null) && [ "$CURRENT_SECRET" = "$MYSTIRA_OIDC_CLIENT_SECRET" ]; then
-            echo "Mystira OIDC client secret is already synchronized"
-          else
-            az keyvault secret set \
-              --vault-name "$KEY_VAULT_NAME" \
-              --name "$KEY_VAULT_SECRET_NAME" \
-              --value "$MYSTIRA_OIDC_CLIENT_SECRET" \
-              --output none \
-              --only-show-errors
-            az rest \
-              --method post \
-              --url "https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AZURE_RESOURCE_GROUP/providers/Microsoft.Web/sites/$WEBAPP_NAME/config/configreferences/appsettings/refresh?api-version=2022-03-01" \
-              --output none \
-              --only-show-errors
-            echo "Mystira OIDC client secret synchronized and App Service reference refreshed"
+            --only-show-errors 2>/dev/null); then
+            echo "::error::Could not read the Mystira OIDC client secret from Key Vault; provision it from the IdP source before deploying"
+            exit 1
           fi
 
+          if [ "$CURRENT_SECRET" != "$MYSTIRA_OIDC_CLIENT_SECRET" ]; then
+            echo "::error::Mystira OIDC client secret differs between Key Vault and GitHub; refusing to replace the live credential"
+            exit 1
+          fi
+
+          echo "Mystira OIDC client secret matches the GitHub environment"
           unset CURRENT_SECRET MYSTIRA_OIDC_CLIENT_SECRET
 
       - name: Terraform Output
