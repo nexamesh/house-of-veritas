@@ -390,10 +390,10 @@ resource "random_password" "baserow_secret" {
 resource "random_password" "jwt_secret" {
   length  = 64
   special = true
-  # The previous result was exposed in an agent transcript. Rotate it once
-  # through Terraform; this also updates AUTH_SECRET and JWT_SECRET on the app.
+  # A production admin session was pasted into chat after the previous rotation.
+  # Rotate again to invalidate that Auth.js session and all other live sessions.
   keepers = {
-    rotation = "2026-12-12-exposed-auth-secret"
+    rotation = "2026-12-12-exposed-admin-session"
   }
 }
 
