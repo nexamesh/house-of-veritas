@@ -108,6 +108,7 @@ describe("nav-config inventory access", () => {
       expect.objectContaining({ name: "Marketplace", href: "/sell" })
     )
     expect(residentNav.some((entry) => !isCategory(entry) && entry.href === "/sell")).toBe(true)
+    expect(residentNav.some((entry) => isCategory(entry) && entry.category === "Household")).toBe(true)
     expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Marketplace" }))
     expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Assets" }))
   })

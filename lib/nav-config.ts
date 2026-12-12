@@ -369,8 +369,7 @@ export function buildNavEntries(
     if (persona === "irma" && isResident && hasResponsibility(responsibilities, "Marketplace")) {
       result.push({ name: "Marketplace", href: "/sell", icon: Store })
     }
-    if (work.length > 0) result.push({ category: "Work", items: work })
-    if (isResident) (result[1] as NavCategory).category = "Household"
+    if (work.length > 0) result.push({ category: isResident ? "Household" : "Work", items: work })
     result.push(
       uncategorized.find((u) => u.name === "Settings") || {
         name: "Settings",
