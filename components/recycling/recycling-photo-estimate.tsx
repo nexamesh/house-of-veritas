@@ -7,7 +7,7 @@ import { PRICE_CHECKED_AT, RECYCLING_MATERIALS } from "@/lib/recycling-guide"
 
 const rand = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" })
 
-export default function RecyclingPhotoEstimate() {
+export default function RecyclingPhotoEstimate({ available }: { available: boolean }) {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [consent, setConsent] = useState(false)
@@ -72,6 +72,11 @@ export default function RecyclingPhotoEstimate() {
           very rough weight ranges. Review the markings and edit every guess. A photo cannot measure
           weight or confirm a resin code, grade or buyer acceptance.
         </p>
+        {!available && (
+          <p className="mt-3 rounded-lg border border-amber-200/30 bg-amber-200/10 p-3 text-sm text-amber-100">
+            AI photo estimates are not active yet. The manual calculator below is available.
+          </p>
+        )}
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="space-y-4">
@@ -79,6 +84,7 @@ export default function RecyclingPhotoEstimate() {
             Recycling photo
             <input
               type="file"
+              disabled={!available}
               accept="image/jpeg,image/png,image/webp"
               className="mt-2 block w-full rounded-lg border border-white/20 bg-black/20 p-3 text-sm text-white/75 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-300 file:px-3 file:py-2 file:font-semibold file:text-[#10221e]"
               onChange={(event) => {
@@ -98,6 +104,7 @@ export default function RecyclingPhotoEstimate() {
           <label className="flex items-start gap-3 text-sm text-white/75">
             <input
               type="checkbox"
+              disabled={!available}
               checked={consent}
               onChange={(event) => setConsent(event.target.checked)}
               className="mt-1 accent-emerald-300"
@@ -106,7 +113,9 @@ export default function RecyclingPhotoEstimate() {
           </label>
           <button
             type="button"
-            disabled={!file || !consent || busy || (file?.size ?? 0) > 5 * 1024 * 1024}
+            disabled={
+              !available || !file || !consent || busy || (file?.size ?? 0) > 5 * 1024 * 1024
+            }
             onClick={estimate}
             className="rounded-lg bg-emerald-300 px-5 py-2.5 font-semibold text-[#10221e] disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -203,13 +212,19 @@ export default function RecyclingPhotoEstimate() {
                       />
                     </label>
                   </div>
-                {RECYCLING_MATERIALS.find((material) => material.id === item.materialId) ? (
-                  <p className="mt-3 text-xs text-emerald-200/80">
-                    Sort: {RECYCLING_MATERIALS.find((material) => material.id === item.materialId)?.sorting}
-                  </p>
-                ) : (
-                  <p className="mt-3 text-xs text-amber-200">Check the material marking and ask the buyer before sorting this area.</p>
-                )}
+                  {RECYCLING_MATERIALS.find((material) => material.id === item.materialId) ? (
+                    <p className="mt-3 text-xs text-emerald-200/80">
+                      Sort:{" "}
+                      {
+                        RECYCLING_MATERIALS.find((material) => material.id === item.materialId)
+                          ?.sorting
+                      }
+                    </p>
+                  ) : (
+                    <p className="mt-3 text-xs text-amber-200">
+                      Check the material marking and ask the buyer before sorting this area.
+                    </p>
+                  )}
                   {item.minKg > item.maxKg && (
                     <p className="mt-2 text-xs text-amber-200">
                       Low weight must not exceed high weight.

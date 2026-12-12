@@ -15,7 +15,11 @@ import RecyclingPhotoEstimate from "@/components/recycling/recycling-photo-estim
 const GROUPS: ("All" | RecyclingGroup)[] = ["All", "Plastic", "Metal", "Glass"]
 const rand = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" })
 
-export default function RecyclingGuideClient() {
+export default function RecyclingGuideClient({
+  photoEstimateAvailable = false,
+}: {
+  photoEstimateAvailable?: boolean
+}) {
   const [group, setGroup] = useState<(typeof GROUPS)[number]>("All")
   const [materialId, setMaterialId] = useState("pet")
   const [weight, setWeight] = useState("")
@@ -233,7 +237,7 @@ export default function RecyclingGuideClient() {
         </p>
       </section>
 
-      <RecyclingPhotoEstimate />
+      <RecyclingPhotoEstimate available={photoEstimateAvailable} />
 
       <section
         className="grid gap-6 rounded-3xl border border-emerald-300/20 bg-[#142d27] p-6 lg:grid-cols-[1fr_1fr] lg:p-8"

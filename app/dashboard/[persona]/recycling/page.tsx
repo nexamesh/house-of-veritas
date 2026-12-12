@@ -16,7 +16,13 @@ export default async function RecyclingPage({ params }: { params: Promise<{ pers
 
   return (
     <DashboardLayout persona={normalized}>
-      <RecyclingGuideClient />
+      <RecyclingGuideClient
+        photoEstimateAvailable={Boolean(
+          (process.env.SLUICE_GATEWAY_URL || process.env.SLUICE_BASE_URL) &&
+          process.env.SLUICE_API_KEY &&
+          process.env.SLUICE_RECYCLING_VISION_MODEL
+        )}
+      />
     </DashboardLayout>
   )
 }
