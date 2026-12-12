@@ -8,8 +8,10 @@ or stored probe secret is required.
 `GET /api/internal/deployment-probe` verifies GitHub's token signature and
 expiry, issuer, audience, repository ID, production environment subject, main
 ref, workflow path, and event. It checks that the project and management-user
-stores respond and that up to five stored user IDs resolve. It returns only
-status and counts, never user records or the token. The regular admin APIs
+stores respond. The user check requires configured PostgreSQL and performs one
+read-only count query, without initializing schema or accepting static seed
+users as a successful result. It returns only status and counts, never user
+records or the token. The regular admin APIs
 continue to require an Auth.js session.
 
 The probe job uses the `production` environment. Its reviewer gate remains in
