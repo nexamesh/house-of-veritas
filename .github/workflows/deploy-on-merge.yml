@@ -197,8 +197,7 @@ jobs:
 
   post-deploy-api-probes:
     name: "Optional Post-Deployment API Probes"
-    # Playwright 1.58.2 cannot install Chromium on ubuntu-latest's Ubuntu 26.04 image.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [deploy-webapp]
     if: always() && needs.deploy-webapp.result == 'success'
