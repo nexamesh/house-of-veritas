@@ -10,6 +10,7 @@ import {
   RECYCLING_SOURCES,
   type RecyclingGroup,
 } from "@/lib/recycling-guide"
+import RecyclingPhotoEstimate from "@/components/recycling/recycling-photo-estimate"
 
 const GROUPS: ("All" | RecyclingGroup)[] = ["All", "Plastic", "Metal", "Glass"]
 const rand = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" })
@@ -169,6 +170,16 @@ export default function RecyclingGuideClient() {
               key={material.id}
               className="rounded-2xl border border-white/10 bg-[#1c2626] p-5 shadow-lg"
             >
+              <div
+                role="img"
+                aria-label={`Illustrative photo of ${material.name} example items`}
+                className="mb-4 aspect-square rounded-xl bg-[#e8e2d9] bg-no-repeat"
+                style={{
+                  backgroundImage: "url('/images/recycling/material-examples.png')",
+                  backgroundSize: "400% 300%",
+                  backgroundPosition: `${(material.photoIndex % 4) * (100 / 3)}% ${Math.floor(material.photoIndex / 4) * 50}%`,
+                }}
+              />
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   {material.code ? (
@@ -221,6 +232,8 @@ export default function RecyclingGuideClient() {
           accepted nearby.
         </p>
       </section>
+
+      <RecyclingPhotoEstimate />
 
       <section
         className="grid gap-6 rounded-3xl border border-emerald-300/20 bg-[#142d27] p-6 lg:grid-cols-[1fr_1fr] lg:p-8"

@@ -5,12 +5,14 @@ export const RECYCLING_SOURCES = {
   centres: "https://petco.co.za/buy-back-centres/",
 } as const
 
-export const PRICE_CHECKED_AT = "29 October 2026"
+export const PRICE_CHECKED_AT = "12 December 2026"
 
 export type RecyclingGroup = "Plastic" | "Metal" | "Glass"
 
 export interface RecyclingMaterial {
   id: string
+  /** Position in the illustrative 4-by-3 contact sheet. */
+  photoIndex: number
   name: string
   code?: string
   fullName: string
@@ -25,6 +27,7 @@ export interface RecyclingMaterial {
 export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   {
     id: "pet",
+    photoIndex: 0,
     name: "PET",
     code: "1",
     fullName: "Polyethylene terephthalate",
@@ -36,6 +39,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "hdpe",
+    photoIndex: 1,
     name: "HDPE",
     code: "2",
     fullName: "High-density polyethylene",
@@ -47,6 +51,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "pvc",
+    photoIndex: 2,
     name: "PVC",
     code: "3",
     fullName: "Polyvinyl chloride",
@@ -58,6 +63,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "ldpe",
+    photoIndex: 3,
     name: "LDPE",
     code: "4",
     fullName: "Low-density polyethylene",
@@ -69,6 +75,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "pp",
+    photoIndex: 4,
     name: "PP",
     code: "5",
     fullName: "Polypropylene",
@@ -80,6 +87,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "ps",
+    photoIndex: 5,
     name: "PS",
     code: "6",
     fullName: "Polystyrene",
@@ -91,6 +99,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "other",
+    photoIndex: 6,
     name: "Other",
     code: "7",
     fullName: "Other or mixed polymers",
@@ -102,6 +111,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "copper",
+    photoIndex: 7,
     name: "Copper",
     fullName: "Clean copper wire or pipe",
     group: "Metal",
@@ -112,6 +122,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "aluminium",
+    photoIndex: 8,
     name: "Aluminium cans",
     fullName: "Used beverage cans",
     group: "Metal",
@@ -122,6 +133,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "steel",
+    photoIndex: 9,
     name: "Steel cans",
     fullName: "Ferrous food cans",
     group: "Metal",
@@ -132,6 +144,7 @@ export const RECYCLING_MATERIALS: RecyclingMaterial[] = [
   },
   {
     id: "glass",
+    photoIndex: 10,
     name: "Glass bottles",
     fullName: "Bottles and jars",
     group: "Glass",
