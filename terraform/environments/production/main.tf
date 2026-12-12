@@ -390,6 +390,11 @@ resource "random_password" "baserow_secret" {
 resource "random_password" "jwt_secret" {
   length  = 64
   special = true
+  # The previous result was exposed in an agent transcript. Rotate it once
+  # through Terraform; this also updates AUTH_SECRET and JWT_SECRET on the app.
+  keepers = {
+    rotation = "2026-12-12-exposed-auth-secret"
+  }
 }
 
 # Local values
