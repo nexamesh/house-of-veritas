@@ -243,7 +243,7 @@ jobs:
             exit 0
           fi
           set +e
-          pnpm run test:e2e -- tests/e2e/05-post-deploy-api-probes.spec.ts
+          pnpm exec playwright test tests/e2e/05-post-deploy-api-probes.spec.ts
           probe_exit_code=$?
           set -e
 
