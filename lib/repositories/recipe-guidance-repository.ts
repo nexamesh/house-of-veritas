@@ -257,19 +257,21 @@ async function createMongoRepository(): Promise<RecipeGuidanceRepository> {
 
   return {
     async listByRecipeId(recipeId) {
-      const documents = await collection.find({ recipeId }).sort({ version: -1 }).toArray()
-      return documents.map((item) => parseStoredDocument(withoutMongoId(item)))
+      // Cosmos rejects ORDER BY on an excluded index path, so version order is
+      // applied after the read. See readMongoDocuments in the recipe repository.
+      const documents = await collection.find({ recipeId }).toArray()
+      return sortVersions(documents.map((item) => parseStoredDocument(withoutMongoId(item))))
     },
     async findById(id) {
       const document = await collection.findOne({ id })
       return document ? parseStoredDocument(withoutMongoId(document)) : null
     },
     async findLatestPublished(recipeId) {
-      const document = await collection.findOne(
-        { recipeId, status: "published" },
-        { sort: { version: -1 } }
-      )
-      return document ? parseStoredDocument(withoutMongoId(document)) : null
+      const documents = await collection.find({ recipeId, status: "published" }).toArray()
+      const latest = sortVersions(
+        documents.map((item) => parseStoredDocument(withoutMongoId(item)))
+      )[0]
+      return latest ?? null
     },
     async create(input) {
       const document = validateWrite(input)

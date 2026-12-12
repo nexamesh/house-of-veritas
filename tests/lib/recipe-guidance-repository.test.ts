@@ -236,6 +236,32 @@ describe("recipe guidance repository", () => {
     )
   })
 
+  it("orders stored guidance after the read instead of sending ORDER BY", async () => {
+    vi.stubEnv("NODE_ENV", "production")
+    mongoMocks.configured = true
+    const older = buildDocument()
+    const newer = { ...buildDocument(), id: "recipe-1:guidance:2", version: 2 }
+    const sort = vi.fn()
+    const find = vi.fn((filter: { status?: string }) => ({
+      sort,
+      toArray: async () => (filter.status === "published" ? [] : [older, newer]),
+    }))
+    mongoMocks.getCollection.mockResolvedValue({
+      createIndex: mongoMocks.createIndex,
+      find,
+      findOne: mongoMocks.findOne,
+    })
+    resetRecipeGuidanceRepositoryForTests()
+
+    const { repository } = await getRecipeGuidanceRepository()
+    const listed = await repository.listByRecipeId("recipe-1")
+    const latest = await repository.findLatestPublished("recipe-1")
+
+    expect(sort).not.toHaveBeenCalled()
+    expect(listed.map((document) => document.version)).toEqual([2, 1])
+    expect(latest).toBeNull()
+  })
+
   it("uses the dedicated live collection and creates version indexes", async () => {
     vi.stubEnv("NODE_ENV", "production")
     mongoMocks.configured = true

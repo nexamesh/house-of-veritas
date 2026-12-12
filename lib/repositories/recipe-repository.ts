@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises"
 import { dirname, join } from "path"
-import type { Filter, ObjectId } from "mongodb"
+import type { Collection, Filter, ObjectId } from "mongodb"
 import { getCollection, isMongoConfigured, withoutMongoId } from "@/lib/db/mongodb"
 import { randomUUID } from "crypto"
 import {
@@ -190,6 +190,23 @@ function sortBySubmittedAtDescending<T extends { submittedAt: string }>(items: T
   })
 }
 
+/**
+ * Read matching documents without asking Cosmos to sort them.
+ *
+ * The production Mongo API returns 400, "The index path corresponding to the
+ * specified order-by item is excluded", when ORDER BY uses a path Cosmos has
+ * not indexed. A ratings or meals collection that has never stored that field
+ * still fails the sort, and the recipes page turns that into a 500. These
+ * collections are small enough to order after the read.
+ */
+async function readMongoDocuments<T extends { _id?: unknown }>(
+  collection: Collection<T>,
+  filter: Filter<T>
+): Promise<Array<Omit<T, "_id">>> {
+  const documents = (await collection.find(filter).toArray()) as T[]
+  return documents.map((document) => withoutMongoId(document))
+}
+
 export interface RecipeListFilter {
   status?: RecipeStatus | RecipeStatus[]
   ownerUserId?: string
@@ -250,8 +267,8 @@ export async function listRecipes(filters?: RecipeListFilter): Promise<RecipeRec
     }
   }
 
-  const recipes = await collection.find(mongoFilter).sort({ createdAt: -1 }).toArray()
-  return recipes.map((recipe) => withoutMongoId(recipe))
+  const recipes = await readMongoDocuments(collection, mongoFilter as Filter<RecipeDocument>)
+  return sortByCreatedAtDescending(recipes)
 }
 
 export async function countRecipes(): Promise<number> {
@@ -377,8 +394,10 @@ export async function listRecipeMealInstances(recipeId: string): Promise<RecipeM
   const collection = await getCollection<RecipeMealInstanceDocument>(
     RECIPE_MEAL_INSTANCES_COLLECTION
   )
-  const instances = await collection.find({ recipeId }).sort({ servedAt: -1 }).toArray()
-  return instances.map((instance) => withoutMongoId(instance))
+  const instances = await readMongoDocuments(collection, {
+    recipeId,
+  } as Filter<RecipeMealInstanceDocument>)
+  return sortByServedAtDescending(instances)
 }
 
 export async function getRecipeMealInstanceById(id: string): Promise<RecipeMealInstance | null> {
@@ -433,8 +452,10 @@ export async function listRecipeRatings(recipeId: string): Promise<RecipeRating[
   }
 
   const collection = await getCollection<RecipeRatingDocument>(RECIPE_RATINGS_COLLECTION)
-  const ratings = await collection.find({ recipeId }).sort({ submittedAt: -1 }).toArray()
-  return ratings.map((rating) => withoutMongoId(rating))
+  const ratings = await readMongoDocuments(collection, {
+    recipeId,
+  } as Filter<RecipeRatingDocument>)
+  return sortBySubmittedAtDescending(ratings)
 }
 
 export async function getRecipeRating(
