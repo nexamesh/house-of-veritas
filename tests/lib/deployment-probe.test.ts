@@ -13,6 +13,7 @@ const allowed = {
 describe("deployment probe workload identity", () => {
   it("accepts only the production deploy workflow on main", () => {
     expect(hasDeploymentProbeClaims(allowed)).toBe(true)
+    expect(hasDeploymentProbeClaims({ ...allowed, repository_id: 1162746202 })).toBe(true)
     expect(hasDeploymentProbeClaims({ ...allowed, event_name: "workflow_dispatch" })).toBe(true)
   })
 
