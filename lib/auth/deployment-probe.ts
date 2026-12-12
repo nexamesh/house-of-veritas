@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose"
+import { logger } from "@/lib/logger"
 
 const ISSUER = "https://token.actions.githubusercontent.com"
 const AUDIENCE = "https://hov.neuralliquid.ai/deployment-probe"
@@ -9,7 +10,7 @@ const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`))
 
 export function hasDeploymentProbeClaims(payload: JWTPayload): boolean {
   return (
-    payload.repository_id === REPOSITORY_ID &&
+    String(payload.repository_id) === REPOSITORY_ID &&
     payload.repository === "nexamesh/house-of-veritas" &&
     payload.ref === "refs/heads/main" &&
     payload.sub === "repo:nexamesh/house-of-veritas:environment:production" &&
@@ -29,8 +30,14 @@ export async function isAuthorizedDeploymentProbe(authorization: string | null):
       audience: AUDIENCE,
       algorithms: ["RS256"],
     })
-    return hasDeploymentProbeClaims(payload)
-  } catch {
+    const allowed = hasDeploymentProbeClaims(payload)
+    if (!allowed) logger.warn("Deployment probe rejected OIDC claims", { reason: "claims" })
+    return allowed
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? error.code : null
+    logger.warn("Deployment probe rejected OIDC token", {
+      reason: code === "ERR_JWKS_NO_MATCHING_KEY" ? "jwks_key" : "verification",
+    })
     return false
   }
 }

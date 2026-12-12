@@ -214,6 +214,17 @@ jobs:
         with:
           script: |
             const token = await core.getIDToken('https://hov.neuralliquid.ai/deployment-probe')
+            // Print only pass/fail for expected claims, never the token or claim values.
+            const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
+            const checks = {
+              repository: claims.repository === 'nexamesh/house-of-veritas',
+              repositoryId: String(claims.repository_id) === '1162746202',
+              ref: claims.ref === 'refs/heads/main',
+              subject: claims.sub === 'repo:nexamesh/house-of-veritas:environment:production',
+              workflow: claims.workflow_ref === 'nexamesh/house-of-veritas/.github/workflows/deploy-on-merge.yml@refs/heads/main',
+              event: ['push', 'workflow_dispatch'].includes(claims.event_name),
+            }
+            core.info(`Deployment OIDC claim checks: ${JSON.stringify(checks)}`)
             const response = await fetch(process.env.PROBE_URL, {
               headers: { Authorization: `Bearer ${token}` },
               signal: AbortSignal.timeout(30000),
