@@ -45,6 +45,7 @@ import { MarkSoldDialog, type MarkSoldTarget } from "@/components/marketplace/ma
 import { ListingPackPanel } from "@/components/marketplace/listing-pack-panel"
 import { PhotoPicker } from "@/components/photo-picker"
 import { PricingPanel } from "@/components/marketplace/pricing-panel"
+import { SELL_ASSET_PARAM } from "@/lib/marketplace/sell-link"
 
 interface MarketplaceListing {
   id: string
@@ -116,6 +117,7 @@ export default function MarketplacePage() {
   const [summary, setSummary] = useState<any>(null)
   const [assetsForSale, setAssetsForSale] = useState<Asset[]>([])
   const [loading, setLoading] = useState(true)
+  const [assetsLoadFailed, setAssetsLoadFailed] = useState(false)
 
   // Dialog states
   const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
@@ -157,7 +159,9 @@ export default function MarketplacePage() {
       setSummary(listingsData?.summary ?? null)
       setPlatforms(platformsData?.platforms ?? {})
       setAssetsForSale(assetsData?.assets ?? [])
+      setAssetsLoadFailed(false)
     } catch (error) {
+      setAssetsLoadFailed(true)
       logger.error("Failed to fetch data", {
         error: error instanceof Error ? error.message : String(error),
       })
@@ -169,6 +173,30 @@ export default function MarketplacePage() {
   useEffect(() => {
     fetchListings()
   }, [fetchListings])
+
+  // Deep link from the Assets page (?asset=<id>): open the generate dialog with that asset
+  // selected. After a successful load, strip the param so a refresh or later dialog close
+  // doesn't re-open it. An id that isn't For Sale is ignored. A failed load keeps the param
+  // so a retry can still open the dialog.
+  const [deepLinkHandled, setDeepLinkHandled] = useState(false)
+  useEffect(() => {
+    if (loading || deepLinkHandled || assetsLoadFailed) return
+    const params = new URLSearchParams(window.location.search)
+    const assetId = params.get(SELL_ASSET_PARAM)
+    if (!assetId) {
+      setDeepLinkHandled(true)
+      return
+    }
+    setDeepLinkHandled(true)
+    const match = assetsForSale.find((a) => a.id === assetId)
+    if (match) {
+      setSelectedAsset(match)
+      setIsGenerateDialogOpen(true)
+    }
+    params.delete(SELL_ASSET_PARAM)
+    const rest = params.toString()
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`)
+  }, [loading, deepLinkHandled, assetsLoadFailed, assetsForSale])
 
   const handleGenerateListing = async () => {
     if (!selectedAsset) return

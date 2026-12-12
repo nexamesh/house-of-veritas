@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { PricingPanel } from "@/components/marketplace/pricing-panel"
@@ -14,6 +14,27 @@ const item = { name: "Braai", brand: "Weber", model: "Genesis II", purchasePrice
 describe("PricingPanel", () => {
   beforeEach(() => {
     vi.mocked(apiFetch).mockReset()
+  })
+
+  it("does not submit an enclosing form when Enter is pressed in a helper field", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault())
+    render(
+      <form onSubmit={onSubmit}>
+        <PricingPanel item={item} onUsePrice={() => {}} />
+        <button type="submit">Update Asset</button>
+      </form>
+    )
+
+    await user.type(screen.getByLabelText("1. Look for similar items"), "{Enter}")
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    const screenshotInput = screen.getByTestId("comparable-screenshot-input")
+    expect(fireEvent.keyDown(screenshotInput, { key: "Enter", cancelable: true })).toBe(true)
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "Update Asset" }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
   it("links to searches for the brand and model", () => {

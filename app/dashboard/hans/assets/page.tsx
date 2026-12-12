@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import DashboardLayout from "@/components/dashboard-layout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -52,6 +54,8 @@ import { AiSuggestIcon } from "@/components/ui/ai-suggest-icon"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
 import { PhotoPicker } from "@/components/photo-picker"
+import { PricingPanel } from "@/components/marketplace/pricing-panel"
+import { marketplaceSellHref } from "@/lib/marketplace/sell-link"
 import Image from "next/image"
 
 // Asset Categories
@@ -144,6 +148,8 @@ export default function AssetsPage() {
   // New key per editing session: closing the dialog remounts the picker at once (even
   // during the exit animation), so an upload from the closed session can't land here.
   const [photoSession, setPhotoSession] = useState(0)
+  const [priceHelpOpen, setPriceHelpOpen] = useState(false)
+  const router = useRouter()
 
   const [formData, setFormData] = useState({
     name: "",
@@ -193,10 +199,11 @@ export default function AssetsPage() {
     fetchAssets()
   }, [fetchAssets])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (e: React.FormEvent | null, sellOnMarketplace = false) => {
+    e?.preventDefault()
     // Belt and braces with the disabled button: never save a half-uploaded photo list.
     if (photosUploading) return
+    if (!formData.name.trim()) return
     try {
       const payload = {
         ...formData,
@@ -217,10 +224,13 @@ export default function AssetsPage() {
         body: payload,
         label: "SaveAsset",
       })
+      const sellTargetId = editingAsset?.id
       fetchAssets()
       setIsAddDialogOpen(false)
       setEditingAsset(null)
       resetForm()
+      // Only after a successful save, so the marketplace sees the new For Sale status and price.
+      if (sellOnMarketplace && sellTargetId) router.push(marketplaceSellHref(sellTargetId))
     } catch (error) {
       logger.error("Failed to save asset", {
         error: error instanceof Error ? error.message : String(error),
@@ -241,6 +251,7 @@ export default function AssetsPage() {
   }
 
   const resetForm = () => {
+    setPriceHelpOpen(false)
     setPhotosUploading(false)
     setPhotoSession((n) => n + 1)
     setFormData({
@@ -302,6 +313,7 @@ export default function AssetsPage() {
   }
 
   const openEditDialog = (asset: Asset) => {
+    setPriceHelpOpen(false)
     setPhotosUploading(false)
     setEditingAsset(asset)
     setFormData({
@@ -576,11 +588,45 @@ export default function AssetsPage() {
                   {formData.saleStatus !== "not_for_sale" && (
                     <div className="space-y-2">
                       <Label>Sale Price (R)</Label>
-                      <Input
-                        type="number"
-                        value={formData.salePrice}
-                        onChange={(e) => setFormData((p) => ({ ...p, salePrice: e.target.value }))}
-                        className="border-white/10 bg-white/5"
+                      <div className="flex gap-2">
+                        <Input
+                          type="number"
+                          value={formData.salePrice}
+                          onChange={(e) =>
+                            setFormData((p) => ({ ...p, salePrice: e.target.value }))
+                          }
+                          className="border-white/10 bg-white/5"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="shrink-0"
+                          aria-expanded={priceHelpOpen}
+                          onClick={() => setPriceHelpOpen((open) => !open)}
+                          data-testid="price-help-toggle"
+                        >
+                          <Sparkles className="mr-1 h-4 w-4" />
+                          Price help
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {formData.saleStatus !== "not_for_sale" && priceHelpOpen && (
+                    <div className="sm:col-span-2">
+                      <PricingPanel
+                        item={{
+                          name: formData.name,
+                          category: formData.category,
+                          condition: formData.condition,
+                          brand: formData.brand || undefined,
+                          model: formData.model || undefined,
+                          description: formData.description || undefined,
+                          purchasePrice: Number(formData.purchasePrice) || undefined,
+                          askingPrice: Number(formData.salePrice) || undefined,
+                        }}
+                        onUsePrice={(price) =>
+                          setFormData((p) => ({ ...p, salePrice: String(price) }))
+                        }
                       />
                     </div>
                   )}
@@ -623,6 +669,22 @@ export default function AssetsPage() {
                   >
                     {editingAsset ? "Update Asset" : "Create Asset"}
                   </Button>
+                  {editingAsset && formData.saleStatus === "for_sale" && (
+                    <Button
+                      type="button"
+                      disabled={photosUploading}
+                      onClick={(event) => {
+                        const form = event.currentTarget.form
+                        if (form && !form.reportValidity()) return
+                        void handleSubmit(null, true)
+                      }}
+                      className="bg-amber-600 hover:bg-amber-700"
+                      data-testid="save-and-sell-btn"
+                    >
+                      <Store className="mr-1 h-4 w-4" />
+                      Save &amp; sell on marketplace
+                    </Button>
+                  )}
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -866,6 +928,20 @@ export default function AssetsPage() {
                       </div>
                     )}
                   </div>
+
+                  {asset.saleStatus === "for_sale" && (
+                    <Button
+                      asChild
+                      size="sm"
+                      className="w-full bg-amber-600 hover:bg-amber-700"
+                      data-testid={`sell-asset-${asset.id}`}
+                    >
+                      <Link href={marketplaceSellHref(asset.id)}>
+                        <Store className="mr-1 h-4 w-4" />
+                        Sell on marketplace
+                      </Link>
+                    </Button>
+                  )}
 
                   {asset.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1">
