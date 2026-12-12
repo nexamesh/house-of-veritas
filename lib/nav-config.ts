@@ -363,12 +363,12 @@ export function buildNavEntries(
     }
   } else {
     const work = byCategory.get("Work") || byCategory.get("Household") || []
-    // The resident listings manager already enforces Marketplace access at /sell.
-    // Surface that existing route only for residents explicitly granted it.
-    if (persona === "irma" && isResident && hasResponsibility(responsibilities, "Marketplace")) {
-      work.push({ name: "Marketplace", href: "/sell", icon: Store })
-    }
     result.push(uncategorized.find((u) => u.name === "My Dashboard") || uncategorized[0])
+    // Listings is a separate workspace. Keep its link visible even when the
+    // Household section is collapsed, and only for an explicit admin grant.
+    if (persona === "irma" && isResident && hasResponsibility(responsibilities, "Marketplace")) {
+      result.push({ name: "Marketplace", href: "/sell", icon: Store })
+    }
     if (work.length > 0) result.push({ category: "Work", items: work })
     if (isResident) (result[1] as NavCategory).category = "Household"
     result.push(

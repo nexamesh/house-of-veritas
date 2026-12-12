@@ -100,12 +100,14 @@ describe("nav-config inventory access", () => {
   })
 
   it("shows the resident's existing listings route only with Marketplace access", () => {
-    const withAccess = flatten(buildNavEntries("irma", "resident", ["Marketplace"]))
+    const residentNav = buildNavEntries("irma", "resident", ["Marketplace"])
+    const withAccess = flatten(residentNav)
     const withoutAccess = flatten(buildNavEntries("irma", "resident", []))
 
     expect(withAccess).toContainEqual(
       expect.objectContaining({ name: "Marketplace", href: "/sell" })
     )
+    expect(residentNav.some((entry) => !isCategory(entry) && entry.href === "/sell")).toBe(true)
     expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Marketplace" }))
     expect(withoutAccess).not.toContainEqual(expect.objectContaining({ name: "Assets" }))
   })

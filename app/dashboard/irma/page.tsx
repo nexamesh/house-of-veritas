@@ -5,6 +5,7 @@ import DashboardLayout from "@/components/dashboard-layout"
 import { InventoryPhotoCapture } from "@/components/inventory-photo-capture"
 import { logger } from "@/lib/logger"
 import { apiFetch } from "@/lib/api-client"
+import { useAuth } from "@/lib/auth-context"
 import {
   ClipboardList,
   FileText,
@@ -97,6 +98,7 @@ interface DocumentItem {
 }
 
 export default function IrmaDashboard() {
+  const { user } = useAuth()
   const [currentTime, setCurrentTime] = useState(new Date())
   const [tasks, setTasks] = useState<Task[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
@@ -105,7 +107,7 @@ export default function IrmaDashboard() {
   const fetchData = useCallback(async () => {
     try {
       const [tasksData, docsData] = await Promise.all([
-        apiFetch<{ tasks?: Task[] }>("/api/tasks?assignee=irma", { label: "Tasks" }),
+        apiFetch<{ tasks?: Task[] }>("/api/tasks", { label: "Tasks" }),
         apiFetch<{ documents?: DocumentItem[]; templates?: DocumentItem[] } | DocumentItem[]>(
           "/api/documents",
           { label: "Documents" }
@@ -171,7 +173,9 @@ export default function IrmaDashboard() {
             🏠
           </div>
           <div>
-            <h2 className="text-foreground text-2xl font-bold">{getGreeting()}, Irma</h2>
+            <h2 className="text-foreground text-2xl font-bold">
+              {getGreeting()}, {user?.name?.trim().split(/\s+/)[0] || "there"}
+            </h2>
             <p className="text-purple-200/60">Here&apos;s your household overview for today</p>
           </div>
         </div>
