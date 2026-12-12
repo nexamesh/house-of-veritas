@@ -9,6 +9,8 @@ const { auth } = NextAuth(authConfig)
 const PUBLIC_PATHS = [
   "/api/auth",
   "/api/health",
+  // This route verifies a GitHub Actions OIDC token itself, without a user session.
+  "/api/internal/deployment-probe",
   "/api/kiosk",
   "/api/radar",
   "/kiosk",
