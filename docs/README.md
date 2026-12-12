@@ -88,6 +88,7 @@ _Note: 06 reserved for future deployment documentation._
 | [recipe-share-print-board.md](05-project/recipe-share-print-board.md)             | Share/print board layout contract; Vienna omelette poster is the visual target |
 | [onboarding-flow.md](05-project/onboarding-flow.md)                               | User onboarding steps, invite flow, guided tour                                |
 | [employees-vs-users.md](05-project/employees-vs-users.md)                         | Users (auth) vs Employees (Baserow), Team page consolidation                   |
+| [2026-12-12-singlehurst-rental-ads.md](05-project/2026-12-12-singlehurst-rental-ads.md) | Four Casseldale rental ads (EN and AF) with suggested rents; contact details kept private |
 
 ## specs/ -- Feature Specifications
 
