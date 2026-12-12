@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { PricingPanel } from "@/components/marketplace/pricing-panel"
@@ -27,6 +27,10 @@ describe("PricingPanel", () => {
     )
 
     await user.type(screen.getByLabelText("1. Look for similar items"), "{Enter}")
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    const screenshotInput = screen.getByTestId("comparable-screenshot-input")
+    expect(fireEvent.keyDown(screenshotInput, { key: "Enter", cancelable: true })).toBe(true)
     expect(onSubmit).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole("button", { name: "Update Asset" }))

@@ -194,6 +194,7 @@ export function PricingPanel({ item, onUsePrice }: PricingPanelProps) {
   function keepEnterInsidePanel(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Enter") return
     const target = event.target
+    if (target instanceof HTMLInputElement && target.type === "file") return
     if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
     event.preventDefault()
   }
