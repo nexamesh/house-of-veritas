@@ -1,5 +1,6 @@
 import { BACON_NACHOS_RECIPE } from "@/lib/recipe-bacon-nachos"
 import { BACON_CHICKEN_ROLLS_RECIPE } from "@/lib/recipe-bacon-chicken-rolls"
+import { MINUTE_STEAK_RECIPE } from "@/lib/recipe-minute-steak"
 
 export type RecipeStatus = "draft" | "published" | "archived"
 
@@ -1618,6 +1619,7 @@ export const SAMPLE_RECIPES: RecipeCreatePayload[] = [
   },
   BACON_NACHOS_RECIPE,
   BACON_CHICKEN_ROLLS_RECIPE,
+  MINUTE_STEAK_RECIPE,
 ]
 
 export function normalizeRecipeTitleKey(title: string): string {
