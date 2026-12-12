@@ -99,7 +99,7 @@ describe("recipe guidance UI", () => {
     expect(screen.getAllByText("30 min")).toHaveLength(2)
   })
 
-  it("loads the latest published guidance for Irma", async () => {
+  it("loads the latest published kitchen guidance", async () => {
     const published = { ...draft, status: "published" } as RecipeGuidanceDocument
     vi.mocked(apiFetch).mockResolvedValue({
       data: { recipe, document: published },
@@ -108,7 +108,7 @@ describe("recipe guidance UI", () => {
 
     render(<PublishedRecipeGuidance recipeId={recipe.id} language="both" />)
 
-    expect(await screen.findByText("Irma’s kitchen view")).toBeInTheDocument()
+    expect(await screen.findByText("Kitchen view")).toBeInTheDocument()
     expect(apiFetch).toHaveBeenCalledWith(`/api/recipes/${recipe.id}/guidance`, {
       label: "PublishedRecipeGuidance",
     })

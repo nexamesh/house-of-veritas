@@ -106,7 +106,7 @@ export function PublishedRecipeGuidance({
       document={response.data.document}
       recipe={response.data.recipe}
       language={language}
-      heading="Irma’s kitchen view"
+      heading="Kitchen view"
     />
   ) : null
 }

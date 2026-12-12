@@ -328,7 +328,7 @@ export default function DashboardLayout({ children, persona }: DashboardLayoutPr
               <h2 className="text-foreground truncate font-serif text-sm font-semibold sm:text-base">
                 <span className="lg:hidden">{activePageName}</span>
                 <span className="hidden lg:inline">
-                  Welcome back, {user?.name || personaInfo.name}
+                  Welcome back, {user?.name || personaInfo.role}
                 </span>
               </h2>
               <p className="text-muted-foreground hidden text-sm lg:block">
