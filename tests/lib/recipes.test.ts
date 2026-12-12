@@ -7,6 +7,37 @@ function requiredText(value: string | undefined): string {
 }
 
 describe("sample recipe catalog", () => {
+  it("includes a one-plate minute steak with the stock cube in the onion", () => {
+    const recipe = SAMPLE_RECIPES.find(
+      (item) => item.titleEn === "Minute Steak with Onion and Fried Potatoes"
+    )
+
+    expect(recipe?.status).toBe("published")
+    expect(recipe?.servings).toBe(1)
+    expect(recipe?.audienceUserIds).toEqual(["hans", "irma"])
+    expect(requiredText(recipe?.titleAf)).toContain("Minuutbiefstuk")
+    expect(requiredText(recipe?.summaryEn).toLowerCase()).toContain("stock cube")
+    expect(requiredText(recipe?.summaryAf).toLowerCase()).toContain("bouillon")
+    expect(recipe?.ingredients.some((item) => item.section === "Add-ons")).toBe(true)
+    expect(recipe?.ingredients.map((item) => item.name)).toEqual(
+      expect.arrayContaining(["Minute steak", "Beef stock cube", "Potatoes", "Onion"])
+    )
+    expect(recipe?.steps.map((step) => step.section)).toEqual([
+      "Potatoes and onion",
+      "Potatoes and onion",
+      "Potatoes and onion",
+      "Steak",
+      "Steak",
+    ])
+    expect(recipe?.steps[3].instructionEn.toLowerCase()).toContain("45 seconds")
+    expect(recipe?.alternativeMethods?.map((method) => method.nameEn)).toEqual([
+      "No microwave",
+      "Air fryer potatoes",
+    ])
+    expect(recipe?.image.license).toMatch(/^CC /)
+    expect(recipe?.image.url).toContain("wikimedia.org")
+  })
+
   it("includes a published bilingual spaghetti bolognese for Hans and Irma", () => {
     const recipe = SAMPLE_RECIPES.find((item) =>
       item.titleEn.toLowerCase().includes("spaghetti bolognese")
