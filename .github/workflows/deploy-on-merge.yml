@@ -196,74 +196,37 @@ jobs:
             --expected "${{ github.sha }}"
 
   post-deploy-api-probes:
-    name: "Optional Post-Deployment API Probes"
+    name: "Post-Deployment Data Probe"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [deploy-webapp]
     if: always() && needs.deploy-webapp.result == 'success'
-    continue-on-error: true
-    outputs:
-      probe_outcome: ${{ steps.run-probes.outputs.probe_outcome || 'unknown' }}
     environment: production
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v6
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 10.30.3
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Run advisory API probes
-        id: run-probes
-        continue-on-error: true
+      - name: Verify project and user stores with GitHub OIDC
+        uses: actions/github-script@v8
         env:
-          BASE_URL: "https://${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}.azurewebsites.net"
-          POST_DEPLOY_PROBE: "true"
-          POST_DEPLOY_ADMIN_SESSION: ${{ secrets.POST_DEPLOY_ADMIN_SESSION }}
-          POST_DEPLOY_ADMIN_SESSION_COOKIE_NAME: ${{ vars.POST_DEPLOY_ADMIN_SESSION_COOKIE_NAME || '__Secure-authjs.session-token' }}
-        run: |
-          if [ -z "$POST_DEPLOY_ADMIN_SESSION" ]; then
-            echo "probe_outcome=skipped" >> "$GITHUB_OUTPUT"
-            echo "## Optional post-deployment API probes" >> "$GITHUB_STEP_SUMMARY"
-            echo "Skipped: configure a short-lived POST_DEPLOY_ADMIN_SESSION environment secret to enable authenticated probes." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          set +e
-          pnpm exec playwright test tests/e2e/05-post-deploy-api-probes.spec.ts
-          probe_exit_code=$?
-          set -e
-
-          if [ "$probe_exit_code" -eq 0 ]; then
-            echo "probe_outcome=success" >> "$GITHUB_OUTPUT"
-          else
-            echo "probe_outcome=failed" >> "$GITHUB_OUTPUT"
-          fi
-
-          exit "$probe_exit_code"
-
-      - name: Publish advisory API probe result
-        if: always()
-        env:
-          PROBE_OUTCOME: ${{ steps.run-probes.outputs.probe_outcome || 'unknown' }}
-        run: |
-          echo "## Optional post-deployment API probes" >> "$GITHUB_STEP_SUMMARY"
-          case "$PROBE_OUTCOME" in
-            success) echo "Passed: authenticated API probes completed." >> "$GITHUB_STEP_SUMMARY" ;;
-            skipped) echo "Skipped: POST_DEPLOY_ADMIN_SESSION is not configured." >> "$GITHUB_STEP_SUMMARY" ;;
-            failed) echo "Warning: authenticated API probes failed. Review this job before the next deployment." >> "$GITHUB_STEP_SUMMARY" ;;
-            *) echo "Warning: probe outcome was not recorded. Review this job." >> "$GITHUB_STEP_SUMMARY" ;;
-          esac
+          PROBE_URL: "https://${{ vars.WEBAPP_NAME || 'nl-prod-hov-app' }}.azurewebsites.net/api/internal/deployment-probe"
+        with:
+          script: |
+            const token = await core.getIDToken('https://hov.neuralliquid.ai/deployment-probe')
+            const response = await fetch(process.env.PROBE_URL, {
+              headers: { Authorization: `Bearer ${token}` },
+              signal: AbortSignal.timeout(30000),
+            })
+            if (!response.ok) {
+              core.setFailed(`Deployment data probe returned HTTP ${response.status}`)
+              return
+            }
+            const result = await response.json()
+            if (result.status !== 'ok' || result.projectStore !== 'ok' || result.userStore !== 'ok') {
+              core.setFailed('Deployment data probe returned an unexpected result')
+              return
+            }
+            core.summary.addHeading('Post-deployment data probe')
+              .addRaw('Project and user stores responded through the scoped deployment identity.')
+            await core.summary.write()
